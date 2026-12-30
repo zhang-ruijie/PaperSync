@@ -28,14 +28,13 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - name: Core editor, service and Git tests
         run: npm test
-      - name: Install XeLaTeX and portable Chinese fonts
+      - name: Install XeLaTeX
         uses: TeX-Live/setup-texlive-action@eb78d21f41941476d9121e3a0abcab73265c876f # v4.1.1
         with:
           packages: |
             scheme-basic
             collection-xetex
             ctex
-            fandol
             xecjk
             zhnumber
             geometry
@@ -43,5 +42,13 @@ jobs:
             etoolbox
             environ
             fontspec
+      - name: Fetch a pinned Noto CJK font for headless runners
+        shell: bash
+        run: |
+          mkdir -p font-ci
+          curl --fail --location --retry 3 --output font-ci/NotoSansCJKsc-Regular.otf \
+            https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf
       - name: Real bilingual PDF compilation and simulated Codex replies
+        env:
+          PAPERSYNC_FONTS_DIR: ${{ github.workspace }}/font-ci
         run: npm run test:full

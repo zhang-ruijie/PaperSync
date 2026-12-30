@@ -16,7 +16,7 @@ PaperSync is a local editor with a Chinese interface. It compiles two real PDFs 
 
 ## Start with the example
 
-Install Node.js 22+, Git 2.28+, tar, Python 3.10+ and a TeX distribution with XeLaTeX, ctex, xeCJK, Fandol, geometry and graphicx. A full TeX Live or MacTeX installation includes the required packages. Put the executables on PATH. The Node application uses built-in modules. Run these commands in the extracted repository.
+Install Node.js 22+, Git 2.28+, tar, Python 3.10+ and a TeX distribution with XeLaTeX, ctex, xeCJK, geometry and graphicx. Install a Simplified Chinese font such as [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk). PaperSync also recognizes SimSun, Microsoft YaHei, Songti SC, PingFang SC and older Fandol installations. For a standalone `NotoSansCJKsc-Regular.otf`, set `PAPERSYNC_FONTS_DIR` to its directory. Put the executables on PATH. The Node application uses built-in modules. Run these commands in the extracted repository.
 
 **Windows PowerShell**
 

@@ -70,8 +70,8 @@ def tex_error(log, origins):
     error = re.search(r'^(?:(?:\./)?cn\.tex:(\d+):|!)\s*(.*)', log, re.M)
     row = origins.get(int(error[1])) if error and error[1] else None
     message = log[error.start():error.start()+450] if error else log[-450:]
-    if 'fontspec' in message or 'cannot be found' in message and 'font' in message:
-        return issue('font', '排版字体不可用', '请检查 TeX 环境中的 ctex 和 Fandol 字体。')
+    if 'Chinese font not found' in message or 'fontspec' in message or 'cannot be found' in message and 'font' in message:
+        return issue('font', '排版字体不可用', '请检查 ctex 和中文字体，可安装 Noto Sans CJK SC。')
     missing = re.search(r"File [\x60'\"]([^'\"]+?)['\"] not found", message)
     if missing:
         name = Path(missing[1]).name

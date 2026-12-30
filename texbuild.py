@@ -7,7 +7,30 @@ import subprocess
 
 PREAMBLE = r"""\documentclass[letterpaper,10pt,twocolumn]{article}
 \usepackage[letterpaper,margin=0.82in,columnsep=0.27in]{geometry}
-\usepackage[UTF8,scheme=plain,fontset=fandol]{ctex}
+\usepackage[UTF8,scheme=plain,fontset=none]{ctex}
+% Select an installed CJK face. A standalone font may also be on OPENTYPEFONTS.
+\newif\ifpaperfont
+\newcommand{\trycjk}[1]{%
+  \ifpaperfont\else
+    \IfFontExistsTF{#1}{%
+      \setCJKmainfont[AutoFakeBold=2,AutoFakeSlant=.2]{#1}%
+      \setCJKsansfont[AutoFakeBold=2]{#1}%
+      \setCJKmonofont{#1}%
+      \paperfonttrue
+    }{}%
+  \fi}
+\trycjk{NotoSansCJKsc-Regular.otf}
+\trycjk{FandolSong-Regular.otf}
+\trycjk{Noto Serif CJK SC}
+\trycjk{Noto Sans CJK SC}
+\trycjk{Source Han Serif SC}
+\trycjk{Songti SC}
+\trycjk{SimSun}
+\trycjk{Microsoft YaHei}
+\trycjk{PingFang SC}
+\ifpaperfont\else
+  \PackageError{PaperSync}{Chinese font not found}{Install Noto Sans CJK SC.}
+\fi
 \usepackage{graphicx}
 \setlength{\emergencystretch}{2em}
 \date{}
@@ -22,6 +45,9 @@ def compile_tex(folder, stem):
     args = [xelatex(), '-no-shell-escape', '-interaction=batchmode',
             '-halt-on-error', '-file-line-error', stem + '.tex']
     env = dict(os.environ, openin_any='p', openout_any='p')
+    fonts = os.environ.get('PAPERSYNC_FONTS_DIR')
+    if fonts:
+        env['OPENTYPEFONTS'] = Path(fonts).resolve().as_posix() + os.pathsep + env.get('OPENTYPEFONTS', '')
     for _ in range(2):
         subprocess.run(args, cwd=folder, check=True, env=env,
                        stdout=subprocess.DEVNULL, timeout=65)

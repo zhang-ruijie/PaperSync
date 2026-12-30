@@ -6,7 +6,7 @@
 
 ## 安装和体验
 
-需要 Node.js 22 或更新版、Python 3.10 或更新版、Git 2.28 或更新版、tar，以及包含 XeLaTeX、ctex、xeCJK、Fandol、geometry 和 graphicx 的 TeX 环境。可安装完整 TeX Live，Mac 也可用 MacTeX。安装后重新打开终端，进入解压后的项目目录。
+需要 Node.js 22 或更新版、Python 3.10 或更新版、Git 2.28 或更新版、tar，以及包含 XeLaTeX、ctex、xeCJK、geometry 和 graphicx 的 TeX 环境。可安装完整 TeX Live，Mac 也可用 MacTeX。中文字体可以使用宋体、微软雅黑、华文宋体、苹方、已有的 Fandol 或 [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk)。若下载了单独的 `NotoSansCJKsc-Regular.otf`，可将 `PAPERSYNC_FONTS_DIR` 指向字体所在目录。安装后重新打开终端，进入解压后的项目目录。
 
 **Windows PowerShell**
 
@@ -64,6 +64,6 @@ node cli.mjs start
 ## 常见问题
 
 - **找不到工具**　可设置 `PAPERSYNC_PYTHON`、`PAPERSYNC_XELATEX`、`PAPERSYNC_GIT`、`PAPERSYNC_TAR`、`PAPERSYNC_CODEX` 指向相应的可执行文件。Windows 请使用原生 `.exe` 文件。路径中不要附加参数。
-- **预览失败**　从终端确认 `xelatex --version` 可用，再检查 ctex、Fandol 和 xeCJK 是否安装完整。`doctor` 检查可执行文件，示例编译才会实际加载字体和宏包。
+- **预览失败**　从终端确认 `xelatex --version` 可用，再检查 ctex、中文字体和 xeCJK 是否安装完整。`doctor` 检查可执行文件，示例编译才会实际加载字体和宏包。
 - **连接被拒绝**　从原对话重新执行启动命令，使用本次输出的链接。请保留尚未保存的标签页。
 - **分享或备份**　阅读[数据说明](SECURITY.md)。请勿分享本地链接、未脱敏日志、会话信息或整个工作目录。
