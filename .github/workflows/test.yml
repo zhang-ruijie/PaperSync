@@ -1,0 +1,47 @@
+name: Test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - name: Core editor, service and Git tests
+        run: npm test
+      - name: Install XeLaTeX and portable Chinese fonts
+        uses: TeX-Live/setup-texlive-action@eb78d21f41941476d9121e3a0abcab73265c876f # v4.1.1
+        with:
+          packages: |
+            scheme-basic
+            collection-xetex
+            ctex
+            fandol
+            xecjk
+            zhnumber
+            geometry
+            graphics
+            etoolbox
+            environ
+            fontspec
+      - name: Real bilingual PDF compilation and simulated Codex replies
+        run: npm run test:full
