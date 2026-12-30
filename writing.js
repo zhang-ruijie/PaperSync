@@ -17,6 +17,7 @@
  #enBody>div.modified{border-color:#377bd6;background:#f3f8ff}
  #enBody>div.conflicted{border-color:#b76521;background:#fff5e8}
  #enBody>div:focus-within{background:#f4f6f8}
+ ::highlight(papersync-en-draft){background-color:#b9d9ff;color:#162c4d}
  #enBody [contenteditable]{outline:none;white-space:pre-wrap;font:17px/1.65 Georgia,serif;overflow-wrap:anywhere;min-height:28px}
  #enBody [data-heading] [contenteditable]{font:600 17px/1.5 system-ui}
  #enBody .original{font:13px/1.6 system-ui;color:#686971;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -72,7 +73,7 @@
   openBtn.textContent=(visible()?'返回中文':'编辑英文稿')+(n?' · '+n:'')
  }
  function setState(next){
-  state=next
+  state=next;remote=false
   const total=state.notes.length+questionCount
   libraryBtn.textContent='批注与问答'+(total?' · '+total:'')
   if(!pending.size)count()
@@ -89,6 +90,7 @@
   details.querySelector('.rebase').hidden=!mismatch
  }
  function edit(id,force=false){
+  clearDraftFlash()
   const row=panel(id),text=row.firstChild.textContent
   if(!force&&text===value(id)&&!busy)pending.delete(id)
   else pending.set(id,{id,from:pending.get(id)?.from??value(id),source:state.rows[id],text})
@@ -96,6 +98,7 @@
   clearTimeout(timer);if(!ime)timer=setTimeout(flush,600)
  }
  function buildRows(){
+  clearDraftFlash()
   const top=enBody.scrollTop
   enBody.replaceChildren()
   for(const [key,original] of Object.entries(state.rows)){
@@ -110,10 +113,10 @@
     const t=e.clipboardData.getData('text/plain').replace(/[\r\n]+/g,' ')
     if(t)document.execCommand('insertText',false,t)
    }
-   input.oncompositionstart=()=>{ime=true;clearTimeout(timer)}
+   input.oncompositionstart=()=>{ime=true;clearDraftFlash();clearTimeout(timer)}
    input.oncompositionend=()=>{ime=false;edit(id)}
    input.oninput=()=>edit(id)
-   input.onfocus=()=>locateChinese(id)
+   input.onfocus=()=>{if(!focusingDraft)locateChinese(id)}
    const reset=button('撤回本段',()=>{input.textContent=state.rows[id];edit(id,true)})
    const keep=button('保留我的英文',()=>edit(id,true));keep.className='rebase'
    detail.append(el('summary'),el('p',original,'original'),reset,keep)
@@ -184,11 +187,74 @@
  window.flushEnglish=flush
  window.addEventListener('beforeunload',e=>{if(busy||pending.size){e.preventDefault();e.returnValue=''}})
  enDesk.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.code==='KeyS'){e.preventDefault();e.stopPropagation();void flush()}})
- window.jumpEnglishDraft=id=>{
-  const n=panel(id)
-  if(!visible()||!n)return false
-  n.scrollIntoView({block:'center'});n.animate([{background:'#dbeafe'},{background:'transparent'}],1700)
+ // Map UTF-16 offsets without inserting spans into an editable paragraph.
+ function draftRange(input,source,target){
+  if(!target||typeof source!=='string'||target.source!==source||input.textContent!==source)return
+  const {start,end}=target
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||start>=end||end>source.length)return
+  if(!source.slice(start,end).trim()||/[\uDC00-\uDFFF]/.test(source[start]+(source[end]||'')))return
+  const walk=document.createTreeWalker(input,NodeFilter.SHOW_TEXT)
+  const range=document.createRange()
+  let pos=0
+  while(walk.nextNode()){
+   const node=walk.currentNode,next=pos+node.length
+   if(pos<=start&&start<next)range.setStart(node,start-pos)
+   if(pos<end&&end<=next){
+    range.setEnd(node,end-pos)
+    if(range.toString()===source.slice(start,end))return range
+    return
+   }
+   pos=next
+  }
+ }
+ let flashTimer,focusingDraft=false
+ function clearDraftFlash(){
+  clearTimeout(flashTimer)
+  globalThis.CSS?.highlights?.delete('papersync-en-draft')
+ }
+ function scrollDraft(rect){
+  const view=enBody.getBoundingClientRect(),margin=Math.min(32,view.height*.1)
+  if(rect.top>=view.top+margin&&rect.bottom<=view.bottom-margin)return
+  enBody.scrollTop+=rect.top-view.top-Math.max(margin,(view.height-rect.height)/3)
+ }
+ window.jumpEnglishDraft=function(id,target,focus=false){
+  if(!visible()||ime)return false
+  clearDraftFlash()
+  const row=id&&panel(id)
+  if(!row||state.rev!==rev||remote){
+   if(arguments.length>1)msg('未能可靠定位英文草稿，已保留当前阅读位置')
+   return false
+  }
+  const input=row.firstChild,source=state.rows[id],draft=state.drafts[id]
+  const ranges=(!draft||draft.source===source)
+   ?(target?.spans||[target]).map(span=>draftRange(input,source,span&&{...span,source:target.source})):[]
+  const range=ranges[0]
+  if(!range||ranges.some(r=>!r)){
+   scrollDraft(row.getBoundingClientRect())
+   if(arguments.length>1)msg(input.textContent!==source||target&&target.source!==source
+    ?'英文内容已有变化，仅定位到对应段落':'未能可靠定位英文句子，仅定位到对应段落')
+   return true
+  }
+  // Only a direct click while writing English may move the caret. Keep the
+  // selection collapsed so typing cannot inadvertently replace the sentence.
+  if(focus){
+   focusingDraft=true
+   try{
+    input.focus({preventScroll:true})
+    getSelection()?.collapse(range.startContainer,range.startOffset)
+   }finally{focusingDraft=false}
+  }
+  scrollDraft(range.getBoundingClientRect())
+  if(globalThis.CSS?.highlights&&typeof Highlight==='function'){
+   CSS.highlights.set('papersync-en-draft',new Highlight(...ranges))
+   flashTimer=setTimeout(clearDraftFlash,2800)
+  }else msg('已定位英文句子，当前浏览器不支持文字高亮')
   return true
+ }
+ function jumpDraftAt(offset,focus=false){
+  const text=get(),id=sourceRow(baseline,text,offset)
+  const target=id&&typeof englishTarget==='function'?englishTarget(id,text,offset):undefined
+  return window.jumpEnglishDraft(id,target,focus)
  }
  function locateChinese(id){
   if(!followOption.checked||!visible())return
@@ -203,38 +269,51 @@
  async function enter(){
   if(visible()){if(await flush())window.leaveEnglish();return}
   if(working||switching||blocked||composing||saving)return msg('请稍候再切换编辑语言')
+  const prior=active&&readingTarget(),version=rev
   if(active)await finish()
   if(active||dirty&&!await save(false))return
   if(!dual)await change(mode==='en'?'edit':mode,true)
   if(!dual||working||switching)return
-  const spot=readingTarget()
+  const spot=(version===rev&&prior)||readingTarget()
   await load(true)
   if(!state||state.rev!==rev||!dual)return msg('稿件已更新，请重新打开英文编辑')
   left.hidden=true;enDesk.hidden=false;document.body.classList.add('englishWriting')
   a.contentEditable='false'
   buildRows();count()
-  if(spot&&!spot.top)window.jumpEnglishDraft(sourceRow(baseline,get(),spot.offset))
-  else enBody.scrollTop=0
   status('编辑英文 · 仅保存草稿，提交后回译中文')
+  if(spot&&!spot.top)jumpDraftAt(spot.offset)
+  else enBody.scrollTop=0
  }
  window.leaveEnglish=()=>{
   if(!visible())return
+  clearDraftFlash()
   enDesk.hidden=true;left.hidden=false;document.body.classList.remove('englishWriting')
   a.contentEditable='plaintext-only';count();status('已返回中文')
  }
  right.addEventListener('pointerdown',e=>{
-  if(!visible()||e.target.tagName!=='IMG')return
-  const h=hit(e);if(!h)return
-  e.preventDefault();e.stopImmediatePropagation();window.jumpEnglishDraft(sourceRow(baseline,get(),h.offset))
+  if(!visible()||e.button!==0||e.target.tagName!=='IMG')return
+  const h=hit(e)
+  // Do not open the Chinese line editor while the English draft is active.
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!h||!followOption.checked||ime||working||switching||blocked||refreshing||cache?.text!==get())return
+  jumpDraftAt(h.offset,true)
  },true)
+ a.addEventListener('click',e=>{
+  if(!visible()||!followOption.checked||ime||working||switching||blocked||e.button!==0||e.detail>1)return
+  if(e.target.closest('[data-extension],.caption')||!getSelection()?.isCollapsed)return
+  const point=document.caretPositionFromPoint?.(e.clientX,e.clientY)
+  const range=point?null:document.caretRangeFromPoint?.(e.clientX,e.clientY)
+  const offset=point?editorOffset(point.offsetNode,point.offset):editorOffset(range?.startContainer,range?.startOffset)
+  if(offset!=null)jumpDraftAt(offset,true)
+ })
  window.writingWatch=d=>{
   if(!state||!visible()||busy||pending.size||ime||loading)return
   if(state.stamp!==d.writingStamp||state.rev!==rev){
    if(enBody.contains(document.activeElement)){
-    if(!remote){note('另一窗口已更新 · 离开本段后同步');remote=true}
+    if(!remote){clearDraftFlash();note('另一窗口已更新 · 离开本段后同步');remote=true}
     return
    }
-   remote=false;void load().catch(e=>note(e.message,true))
+   void load().catch(e=>note(e.message,true))
   }
  }
  const dialog=el('dialog'),tools=el('div',null,'writingBar'),promptBox=el('div')

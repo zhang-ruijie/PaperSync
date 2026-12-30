@@ -11,8 +11,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from english_locations import match, normalize
-from sync import mapping
+from english_locations import (aligned, anchors, match, normalize, sentences,
+                               source_glyphs, visible_source)
+from sync import mapping, original_line
 from project import initialize
 from texbuild import xelatex, build_english, page_numbers
 from sections import apply_sections
@@ -32,6 +33,57 @@ class Locations(unittest.TestCase):
         self.assertFalse(match(phrase, phrase + '|' + phrase, {}))
         self.assertFalse(match('short', 'short', {}))
         self.assertFalse(match(phrase, phrase[:16], {phrase[:16]: 0}))
+
+    def test_utf16_and_anchors(self):
+        parts = [r"Dr. Lee's ﬁrst AI-2.5B test 🧪 scored 3.14~\cite[p. 4]{hidden}.  ",
+                 r"\textbf{Q1.} Can the \emph{second} test use e.g. Fig. 3?",
+                 "A conclusion is recorded here."]
+        parts[1] += "\r\n"
+        source = ''.join(parts)
+        shown = visible_source(source)
+        key, offsets = source_glyphs(shown)
+        split = len(normalize(visible_source(parts[0])))
+        # A page break and intervening unrelated text must not shift the
+        # normalized source positions or extend any box into the gap.
+        doc = key[:split] + '|insertedtext|' + key[split:]
+        index = {word: i for i, word in enumerate(anchors(doc))}
+        pairs = aligned(key, doc, index)
+        boxes = [(int(i >= split), 3*i+1, 10, 3*i+3, 16) for i in range(len(doc))]
+        data = sentences(source, shown, offsets, pairs, boxes)
+        self.assertEqual([d['text'] for d in data], parts)
+        self.assertEqual(data[1]['start'], len(parts[0].encode('utf-16-le'))//2)
+        self.assertEqual(data[0]['boxes'], [[0, 1, 10, split*3, 16]])
+        self.assertEqual(data[1]['boxes'][0][:2], [1, 3*(split+14)+1])
+        self.assertLess(data[1]['boxes'][-1][3], data[2]['boxes'][0][1])
+        terms = {t[0] for d in data for t in d['tokens']}
+        self.assertTrue({'first','AI-2.5B','3.14','Q1','second'} <= terms)
+        self.assertFalse({'hidden','cite','textbf','emph'} & terms)
+
+    def check_details(self, source, pdf, hits):
+        raw = subprocess.check_output([sys.executable, '-B', ROOT/'english_locations.py',
+                                       source, pdf, '--detail'])
+        self.assertLess(len(raw), 10_000_000)
+        data = json.loads(raw)
+        self.assertEqual({int(k): v for k,v in data['locations'].items()}, hits)
+        self.assertEqual(set(data['locations']), set(data['sentences']))
+        rows = mapping(source)
+        for key, group in data['sentences'].items():
+            original = original_line(source, int(key), rows)
+            encoded = original.encode('utf-16-le')
+            end = 0
+            self.check_rectangles({i: d['boxes'] for i, d in enumerate(group) if d['boxes']})
+            for d in group:
+                self.assertEqual(d['start'], end)
+                end = d['end']
+                self.assertEqual(encoded[2*d['start']:2*end].decode('utf-16-le'), d['text'])
+                for term, page, x, y, r, b in d['tokens']:
+                    self.assertTrue(term.strip())
+                    self.assertTrue(any(p == page and left <= x < r <= right and top <= y < b <= bottom
+                                        for p,left,top,right,bottom in d['boxes']))
+            self.assertEqual(2*end, len(encoded))
+        abstract = data['sentences']['4']
+        self.assertGreater(len(abstract), 1)
+        self.assertTrue(all(d['boxes'] and d['tokens'] for d in abstract))
 
     def check_rectangles(self, locations):
         seen = {}
@@ -54,6 +106,7 @@ class Locations(unittest.TestCase):
             self.assertLessEqual({4, 6, 7}, set(hits))
             self.assertLessEqual(set(hits), set(mapping(src)))
             self.check_rectangles(hits)
+            self.check_details(src, src/'main.pdf', hits)
             with self.assertRaises(ValueError):
                 initialize(ROOT/'examples/reading.json', folder)
 

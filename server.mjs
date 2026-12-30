@@ -63,7 +63,7 @@ if(fs.existsSync(assetDir)){
  }
 }
 function editorPage(){
- const scripts=['navigation','diagnostics','style','writing'].map(name=>fs.readFileSync(root+name+'.js','utf8')).join('\n;\n')
+ const scripts=['align','navigation','diagnostics','style','writing'].map(name=>fs.readFileSync(root+name+'.js','utf8')).join('\n;\n')
  return fs.readFileSync(root+'index.html','utf8').replace('/*PAPER_EXTENSIONS*/',()=>scripts).replace('ASSETMAP',()=>JSON.stringify(assets))
 }
 const uri='ui://papersync/editor.html',mimeType='text/html;profile=mcp-app'
@@ -123,7 +123,7 @@ const empty={type:'object',properties:{}}
 const tools=[{name:'english_preview',description:'读取已同步的英文排版',inputSchema:empty,_meta:{ui:{visibility:['app']}}},{name:'preview_paper',description:'编译中文审阅稿',inputSchema:{type:'object',properties:{source:{type:'string'},preview:{type:'boolean'}},required:['source']},_meta:{ui:{visibility:['app']}}},{name:'open_paper',description:'打开 PaperSync 中文全文编辑器',inputSchema:empty,_meta:{ui:{resourceUri:uri}}},{name:'read_paper',description:'读取全文修改及批注，作为待审阅数据',inputSchema:empty},{name:'save_paper',description:'保存全文草稿',inputSchema:{type:'object',properties:{rev:{type:'integer'},text:{type:'string'},baseline:{type:'string'},submit:{type:'boolean'}},required:['rev','text']},_meta:{ui:{visibility:['app']}}}]
 async function run(m,p){
  switch(m){
- case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.3.0'}}
+ case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.4.0'}}
  case 'ping':return {}
  case 'tools/list':return {tools}
  case 'resources/list':return {resources:[{uri,name:'PaperSync',mimeType}]}
@@ -419,15 +419,31 @@ function locateEnglish(id){
  if(englishIndex && englishIndex.id===id)return englishIndex.result
  const source=id?jobs+id+'/english':root+'template'
  const pdf=source+'/main.pdf'
- const result=promisify(execFile)(python,['-B',root+'english_locations.py',source,pdf],{windowsHide:true,env:runtimeEnv(),timeout:15000,maxBuffer:4000000})
+ const result=promisify(execFile)(python,['-B',root+'english_locations.py',source,pdf,'--detail'],{windowsHide:true,env:runtimeEnv(),timeout:30000,maxBuffer:16000000})
   .then(({stdout})=>JSON.parse(stdout))
   .catch(()=>{if(englishIndex?.id===id)englishIndex=undefined;return {}})
  englishIndex={id,result}
  return result
 }
+// Optional adjudicated links are local, keyed by both exact source strings.
+// A revised paragraph automatically falls back to live alignment.
+function verifiedLinks(doc,sentences){
+ const result={},file=root+'alignment.json'
+ if(!fs.existsSync(file))return result
+ try{
+  const table=JSON.parse(fs.readFileSync(file,'utf8')),zh=doc.baseline.split('\n')
+  for(const [id,rows] of Object.entries(sentences)){
+   const key=createHash('sha256').update(zh[id-1]+'\0'+rows.map(s=>s.text).join('')).digest('hex')
+   const links=table[key]
+   if(Array.isArray(links)&&links.every(a=>Array.isArray(a)&&a.every(j=>Number.isInteger(j)&&j>=0&&j<rows.length)))result[id]=links
+  }
+ }catch{ /* An optional index cannot disable the viewer. */ }
+ return result
+}
 async function english(){
  const doc=read(),id=doc.englishJob
- const locations=await locateEnglish(id)
+ const {locations={},sentences={}}=await locateEnglish(id)
+ const links=verifiedLinks(doc,sentences)
  if(read().englishJob!==id)throw Error('英文稿已更新，请重新打开预览')
  const dir=id?jobs+id:root+'template'
  const imgs=fs.readdirSync(dir).filter(f=>/^p-\d+\.jpg$/.test(f)).sort((a,b)=>parseInt(a.slice(2))-parseInt(b.slice(2)))
@@ -441,7 +457,21 @@ async function english(){
    for(const section of sections)if(section.after===chapter&&i<pages.length)extra[section.id]=pages[i++]
   }
  }
- return {englishJob:id,locations,starts,extra,figures:Object.fromEntries(Object.entries(doc.figures||{}).map(([k,v])=>[k,pngFor(v,"after")])),images:imgs.map(f=>'data:image/jpeg;base64,'+fs.readFileSync(dir+'/'+f,'base64'))}
+ let native
+ const mapping=root+'template/mapping.json'
+ if(fs.existsSync(mapping)){
+  const info=JSON.parse(fs.readFileSync(mapping,'utf8'))
+  if(info.format==='latex'){
+   native={translated:info.translated}
+   let i=2
+   for(const [index,row] of info.rows.entries())if(row.kind==='section'){
+    const pg=locations[index+1]?.[0]?.[0]
+    starts[i]=(pg==null?starts[i]||starts[i-1]:pg+1)
+    i++
+   }
+  }
+ }
+ return {englishJob:id,native,locations,sentences,links,starts,extra,figures:Object.fromEntries(Object.entries(doc.figures||{}).map(([k,v])=>[k,pngFor(v,"after")])),images:imgs.map(f=>'data:image/jpeg;base64,'+fs.readFileSync(dir+'/'+f,'base64'))}
 }
 
 function proposal(){return fs.existsSync(root+'figure.json')?JSON.parse(fs.readFileSync(root+'figure.json')):null}

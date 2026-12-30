@@ -8,7 +8,7 @@ PaperSync is a local editor with a Chinese interface. It compiles two real PDFs 
 
 | Task | Where to start |
 | --- | --- |
-| Read side by side | Open the comparison link, use the outline, jump between paired paragraphs and pin figures or tables. |
+| Read side by side | Open the comparison link, use the outline, locate matching sentences and pin figures or tables. |
 | Revise selected passages | Choose the changed paragraphs to submit. Keep the rest as drafts. Compare candidates in context, defer a change, or accept a batch. |
 | Check a problem | Jump to a compilation diagnostic and trial-compile a supported fix before accepting it. |
 | Review with Codex | Ask a question, send an edit to the current session or add a section. The revision protocol separates intent, writing and independent review. |
@@ -40,7 +40,32 @@ Open the printed local URL. The fictional example lives in `.papersync-demo/` an
 
 ## Import a manuscript
 
-Make a UTF-8 JSON file **outside the checkout** using [reading.json](examples/reading.json) as a guide. This release builds a two-column article from paired plain text. Importing an arbitrary existing LaTeX tree, bibliography or PDF as an editable manuscript is outside the current importer.
+### Existing LaTeX project
+
+Use a fresh checkout and a **trusted UTF-8 XeLaTeX article**. The left PDF uses the original class, paper size and columns. PaperSync copies referenced files into a private workspace, including literal `\input{...}` and `\include{...}` files. Approved changes patch mapped source ranges in a new edition. Your original files stay in place. Try the [A4 example](examples/paths.tex) with its [translation](examples/paths.zh.txt).
+
+```sh
+node cli.mjs init examples/paths.tex --zh examples/paths.zh.txt
+node cli.mjs start
+```
+
+For your own paper, `inspect` lists editable rows without running TeX. Fill only the `zh` fields in the new JSON file, yourself or with Codex, before running `init`.
+
+```sh
+node cli.mjs inspect ../paper/main.tex --out ../pairs.json
+node cli.mjs init ../paper/main.tex --zh ../pairs.json
+node cli.mjs start
+```
+
+- `--zh` also accepts a matching Chinese `.tex` with the same editable block types in the same order, or UTF-8 text with one translation per inspected row. Omit it to start with clearly labeled English placeholders. Import never sends text to a model.
+- Use a conventional `\title`, `document` environment and at least one `\section`. Install the class and packages the project needs. Use literal relative paths inside the project. Include a matching prebuilt `.bbl` for bibliographies. Check references in the PDF. BibTeX, Biber and arbitrary build scripts are not run.
+- The right PDF uses the shared Chinese two-column template for editable text. Floats, display equations and other opaque environments stay in the English source. Section insertion is disabled for native imports. Dynamic paths, complex macros and some journal templates may require preparation.
+- In Chinese text, try `$x_i^2$`, `\(\frac{\alpha}{2}\)`, `\textbf{bold}` or `\emph{emphasis}`. Common inline math and simple formatting are recognized. Unsupported commands are shown literally.
+- Click a Chinese sentence to locate its counterpart in the English PDF or draft. Shared numbers and identifiers can highlight just the matching term. Sentence pairing estimates splits and joins using order, lengths and shared terms. Check uncertain matches against the source. Unmapped notes do not trigger a paragraph-wide highlight.
+
+### Paired text
+
+Make a UTF-8 JSON file **outside the checkout** using [reading.json](examples/reading.json) as a guide. This workflow typesets both languages in a shared two-column article template.
 
 ```json
 [

@@ -10,7 +10,8 @@ import tempfile
 
 from diagnostics import abort, issue, preflight, tex_error
 from project import chinese_number
-from sections import count_sections, plain_tex, render_section, validate_sections
+from sections import count_sections, render_section, validate_sections
+from inline_tex import render_inline
 from texbuild import PREAMBLE, compile_tex, page_numbers, render
 
 ROOT = Path(__file__).resolve().parent
@@ -48,8 +49,8 @@ def build(text, src, out, extras):
                 doc.extend(render_section(section, 'chinese'))
                 page_keys.append(section['id'])
 
-    append(r'\title{' + plain_tex(lines[0]) + '}', 1)
-    append(r'\author{' + plain_tex(lines[1]) + '}', 2)
+    append(r'\title{' + render_inline(lines[0]) + '}', 1)
+    append(r'\author{' + render_inline(lines[1]) + '}', 2)
     doc.append(r'\maketitle')
     chapter = 0
     for row, line in enumerate(lines[2:], 3):
@@ -59,16 +60,16 @@ def build(text, src, out, extras):
         elif line.startswith('关键词'):
             value = r'\end{abstract}'
             if line[3:].strip():
-                value += '\n' + r'\noindent\textbf{关键词}　' + plain_tex(line[3:].strip())
+                value += '\n' + r'\noindent\textbf{关键词}　' + render_inline(line[3:].strip())
         elif heading:
             if chapter >= total or heading[1] != chinese_number(chapter + 1):
                 abort(issue('order', '章节序号与原稿不符', '请检查章节序号，新增章节请使用“增改章节”。', row))
             extra_after(chapter)
             chapter += 1
             page_keys.append(None)
-            value = r'\section{' + plain_tex(heading[2]) + '}'
+            value = r'\section{' + render_inline(heading[2]) + '}'
         elif sub:
-            value = r'\subsection{' + plain_tex(sub[1]) + '}'
+            value = r'\subsection{' + render_inline(sub[1]) + '}'
         elif media:
             kind = 'figure' if media[1] == '图' else 'table'
             name = kind + '-' + media[2] + '.pdf'
@@ -79,11 +80,11 @@ def build(text, src, out, extras):
                 abort(issue('duplicate', '图表编号重复', '请核对图表编号。', row))
             media_files.add(name)
             image = r'\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{figures/' + name + '}'
-            caption = r'\caption{' + plain_tex(media[3]) + '}'
+            caption = r'\caption{' + render_inline(media[3]) + '}'
             body = [image, caption] if kind == 'figure' else [caption, image]
             value = '\n'.join([r'\begin{' + kind + r'}[htbp]\centering', *body, r'\end{' + kind + '}'])
         else:
-            value = plain_tex(line)
+            value = render_inline(line)
         append(value, row)
     if chapter != total:
         abort(issue('chapter', '章节数量与原稿不一致', '请检查原有章节的序号和标题之间是否保留全角空格。'))

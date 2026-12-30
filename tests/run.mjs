@@ -13,7 +13,7 @@ function run(exe, args) {
 }
 if (full) run(process.execPath, ['cli.mjs','doctor'])
 for (const name of fs.readdirSync(root+'tests').sort()) {
-  if (name==='run.mjs' || (!full && name==='writing.mjs')) continue
+  if (name==='run.mjs' || (!full && ['writing.mjs','latex_cli.mjs'].includes(name))) continue
   if (!/\.(?:cjs|mjs|py)$/.test(name)) continue
   console.log('\n== '+name)
   if (name.endsWith('.py')) run(python,['-X','utf8','-B','tests/'+name])

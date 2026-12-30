@@ -56,12 +56,13 @@ def anchors(s):
         yield s[i:i+WIDTH]
 
 
-def match(s, doc, index):
+def aligned(s, doc, index):
+    """Return *both* normalized indices. Gaps must not shift later words."""
     if len(s) < WIDTH:
         return []
     pos = doc.find(s)
     if pos >= 0:
-        return range(pos, pos+len(s)) if doc.find(s, pos+1) < 0 else []
+        return list(enumerate(range(pos, pos+len(s)))) if doc.find(s, pos+1) < 0 else []
 
     # Equations, floats at a page break and references interrupt the stream.
     # Extend unique exact matches, never highlight the intervening PDF content.
@@ -77,10 +78,14 @@ def match(s, doc, index):
         end = j+WIDTH
         while end < len(s) and end+delta < len(doc) and s[end] == doc[end+delta]:
             end += 1
-        if hits and start+delta <= hits[-1]:
+        if hits and start+delta <= hits[-1][1]:
             return []
-        hits.extend(range(start+delta, end+delta))
+        hits.extend((k, k+delta) for k in range(start, end))
     return hits if len(hits) >= .8 * len(s) else []
+
+
+def match(s, doc, index):
+    return [j for _, j in aligned(s, doc, index)]
 
 
 def rectangles(indices, boxes):
@@ -98,7 +103,83 @@ def rectangles(indices, boxes):
     return [[p, *(round(v, 2) for v in rect)] for p, *rect in rows]
 
 
-def locate(source, path):
+# Mask control words rather than shortening the string: PDF matching removes
+# punctuation and expands ligatures, but JS selection offsets refer to raw TeX.
+_TEX = re.compile(
+    r'\\(?:cite\w*|eqref|ref|label|[cC]ref|autoref|pageref|href)\*?'
+    r'(?:\s*\[[^\]]*\])*\s*\{[^}]*\}|\\[a-zA-Z]+')
+_STOP = re.compile(r"""[.!?]+[}\])"'”’]*\s+""")
+_ABBREV = re.compile(
+    r'\b(?:figs?|secs?|eqs?|refs?|tab|no|vol|ch|dr|mr|mrs|ms|prof|vs|e\.g|i\.e|et\s+al)\.$',
+    re.I)
+_WORD = re.compile(
+    r"(?:[A-Za-z]\.){2,}|[^\W_]+(?:[-‐‑’'][^\W_]+|(?<=\d)[.,](?=\d)[^\W_]+)*")
+
+
+def visible_source(source):
+    return _TEX.sub(lambda m: ' ' * len(m[0]), source)
+
+
+def source_glyphs(visible):
+    # One Unicode code point may produce several searchable glyphs (e.g. ﬁ).
+    chars, offsets = [], []
+    for i, char in enumerate(visible):
+        key = normalize(char)
+        if key:
+            chars.append(key)
+            offsets.extend([i] * len(key))
+    return ''.join(chars), offsets
+
+
+def sentence_ranges(source):
+    # Ignore stops inside citation keys and commands, *without* swallowing
+    # commands beginning the next sentence. Keep whitespace on the left.
+    masked = _TEX.sub(lambda m: '\u2060' * len(m[0]), source)
+    start = 0
+    for stop in _STOP.finditer(masked):
+        if stop.end() == len(source):
+            break
+        if stop[0].startswith('.'):
+            prefix = masked[max(start, stop.start()-32):stop.start()+1]
+            # A numbered lead-in such as '\textbf{Q1.} How ...' belongs
+            # with its question even though there is a period in the label.
+            if re.fullmatch(r'\s*\\(?:textbf|emph)\{[A-Z]{1,4}\d+\.\}\s*',
+                            source[start:stop.end()]):
+                continue
+            if _ABBREV.search(prefix) or re.search(r'\b(?:[A-Z]\.)+$', prefix):
+                continue
+        yield start, stop.end()
+        start = stop.end()
+    if start < len(source):
+        yield start, len(source)
+
+
+def sentences(source, visible, offsets, pairs, boxes):
+    """Map each exact source slice to its own matched PDF lines and words."""
+    units = [0]
+    for char in source:
+        units.append(units[-1] + 1 + (ord(char) > 0xffff))
+    pdf_at = defaultdict(list)
+    for local, pdf_index in pairs:
+        pdf_at[offsets[local]].append(pdf_index)
+
+    def bounds(lo, hi):
+        return rectangles((j for i in range(lo, hi) for j in pdf_at.get(i, ())), boxes)
+
+    result = []
+    for lo, hi in sentence_ranges(source):
+        tokens = []
+        for word in _WORD.finditer(visible, lo, hi):
+            term = unicodedata.normalize('NFKC', word[0])
+            # A word split across lines has one hit target per physical line.
+            for rect in bounds(*word.span()):
+                tokens.append([term, *rect])
+        result.append(dict(text=source[lo:hi], start=units[lo], end=units[hi],
+                           boxes=bounds(lo, hi), tokens=tokens))
+    return result
+
+
+def locate(source, path, detail=False):
     doc, boxes, headings = read_pdf(path)
     lines = {}
     rows = mapping(source)
@@ -109,27 +190,34 @@ def locate(source, path):
             # A missing source or unsupported caption must not disable the
             # rest of the read-only index. Publication still validates all rows.
             continue
-    tex = re.compile(r'\\(?:cite\w*|eqref|ref|label)\{[^}]*\}|\\[a-zA-Z]+')
-    texts = {i: normalize(tex.sub('', s)) for i, s in lines.items()}
+    visible = {i: visible_source(s) for i, s in lines.items()}
+    glyphs = {i: source_glyphs(s) for i, s in visible.items()}
+    texts = {i: pair[0] for i, pair in glyphs.items()}
     counts = Counter(texts.values())
     unique = Counter(key for s in texts.values() for key in anchors(s))
     index = {}
     for pos, key in enumerate(anchors(doc)):
         if unique[key] == 1:
             index[key] = pos if key not in index else None
-    result = {}
+    result, details = {}, {}
     for i, s in texts.items():
         if not s or counts[s] > 1:
             continue
-        if re.match(r'\s*\\(?:sub)?section\{', lines[i]):
-            indices = headings[s][0] if len(headings[s]) == 1 else match(s, doc, index)
+        if re.match(r'\s*\\(?:sub)?section\{', lines[i]) and len(headings[s]) == 1:
+            indices = headings[s][0]
+            # The rendered heading includes a generated section number.
+            pairs = list(enumerate(indices[-len(s):]))
         else:
-            indices = match(s, doc, index)
+            pairs = aligned(s, doc, index)
+            indices = [j for _, j in pairs]
         rows = rectangles(indices, boxes)
         if rows:
             result[i] = rows
-    return result
+            if detail:
+                details[i] = sentences(lines[i], visible[i], glyphs[i][1], pairs, boxes)
+    return {'locations': result, 'sentences': details} if detail else result
 
 
 if __name__ == '__main__':
-    print(json.dumps(locate(Path(sys.argv[1]), Path(sys.argv[2])), separators=(',', ':')))
+    print(json.dumps(locate(Path(sys.argv[1]), Path(sys.argv[2]),
+                            detail=sys.argv[3:] == ['--detail']), separators=(',', ':')))

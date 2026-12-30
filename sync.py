@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys,json,re,os
 from texbuild import build_english,copy_source
+from latex_source import NativeRows,build_copy
 root=Path(__file__).resolve().parent
 job=Path(sys.argv[2]) if __name__=='__main__' else None
 template=Path(os.environ.get("PAPER_EN",root/"template"))
@@ -9,7 +10,9 @@ def dump(p,d):p.write_bytes(json.dumps(d,ensure_ascii=False,indent=2).encode('ut
 def mapping(source=template):
  path=source/'mapping.json'
  if not path.exists():return {}
- rows=read(path)['rows']
+ info=read(path)
+ if info.get('format')=='latex':return NativeRows(source,info)
+ rows=info['rows']
  result={};seen=set()
  for i,row in enumerate(rows,1):
   if row['kind']=='marker':continue
@@ -28,12 +31,16 @@ from intent import inputs
 import difflib
 
 def original_line(source, i, rows=None):
- f,l=(m if rows is None else rows)[i]
+ rows=m if rows is None else rows
+ if isinstance(rows,NativeRows):
+  if source!=rows.source:rows=mapping(source)
+  return rows.get_text(i)
+ f,l=rows[i]
  return (source/f).read_bytes().decode('utf-8').splitlines()[l-1]
 
 def check_markup(before,after):
  def protected(s):
-  return re.findall(r'\\(?:cite\w*|ref|eqref|label|input|includegraphics|begin|end)\{[^}]+\}|\\[a-zA-Z]+|\\.|\$[^$]*\$|[{}%#&$]',s)
+  return re.findall(r'\\(?:[a-zA-Z]*cite\w*|[a-zA-Z]*ref|label|url|input|includegraphics|begin|end)\*?\s*(?:\[[^\]]*\]\s*)*\{[^}]+\}|\\\(.*?\\\)|\\[a-zA-Z]+|\\.|\$(?:\\.|[^$\\])*\$|[{}%#&$]',s)
  if protected(after)!=protected(before) or '^^' in after or re.search(r'\\(?:input|write|open|read|special|def|catcode|csname|include)',after):
   raise ValueError('LaTeX 命令、引用或公式发生变化，停止写入')
 
@@ -102,6 +109,7 @@ def apply():
  else:answer=read(job/'reply.json')['edits']
  if sorted(e['id'] for e in answer)!=[c['id'] for c in changes]:raise ValueError('返回段落与提交范围不符')
  target=job/'english';copy_source(template,target)
+ native=isinstance(m,NativeRows);patches={}
  for c in changes:
   i=c['id'];e=next(x for x in answer if x['id']==i)
   row=c['draftRow'] if scoped else i-1
@@ -109,8 +117,10 @@ def apply():
       ('draftRow' in c)!=scoped or '\n'.join(blocks[row])!=c['after'] or
       (scoped and c['before']!=c['after'])):raise ValueError('授权段落已变化')
   seen.add(row)
-  f,l=m[i];p=target/f;lines=p.read_bytes().splitlines(keepends=True)
-  src=lines[l-1].decode()
+  if native:src=m.get_text(i)
+  else:
+   f,l=m[i];p=target/f;lines=p.read_bytes().splitlines(keepends=True)
+   src=lines[l-1].decode()
   if c['before']!=base[i-1]:
    raise ValueError('中文基稿已变化')
   parts=checked(c,e['sentences']);rows.extend(parts)
@@ -134,15 +144,18 @@ def apply():
     offset+=len(new)-len(u['draft'])
   if src.rstrip('\r\n')!=c['english'] or any(x in en for x in '\r\n\0'):raise ValueError('原文已变化或输出包含多段')
   check_markup(c['english'],en)
-  lines[l-1]=(en+src[len(c['english']):]).encode();p.write_bytes(b''.join(lines))
+  if native:patches[i]=en
+  else:
+   lines[l-1]=(en+src[len(c['english']):]).encode();p.write_bytes(b''.join(lines))
   # Until a decision is made, a missing paragraph occupies no draft rows.
   # Accepting its deletion creates the normal empty slot in the aligned edition.
   if blocks[row] or any(choices.get(u['key']) not in (None,'wait') for u in parts):
    output[row]=cn.split('\n')
+ if native:m.patch_copy(target,patches)
  review_offsets(changes,rows,output if sys.argv[1]=='select' else blocks)
  zh=[s for block in output for s in block]
  dump(job/'candidate.json',{'text':'\n'.join(zh),'baseline':'\n'.join(base),'needsReview':any(c.get('needsReview') for c in changes),'edits':rows})
- build_english(target,job)
+ (build_copy if native else build_english)(target,job)
 if __name__=='__main__':
  try:
   if sys.argv[1]=='prepare':print(json.dumps(prepare(json.load(sys.stdin)),ensure_ascii=False))

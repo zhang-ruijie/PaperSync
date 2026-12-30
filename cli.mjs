@@ -15,6 +15,8 @@ const usage = `PaperSync ${version}
   node cli.mjs doctor              Check local tools
   node cli.mjs demo                Start or resume the isolated example
   node cli.mjs init <input.json>   Import paired text in a fresh checkout
+  node cli.mjs inspect <main.tex> [--out pairs.json]   List editable spans without compiling
+  node cli.mjs init <main.tex> [--zh translations.json|.txt|.tex]   Import a trusted XeLaTeX project
   node cli.mjs start               Start the imported project
   node cli.mjs stop [--demo]       Stop this session's local server
   node cli.mjs plugin [--demo]     Generate a local Codex plugin descriptor
@@ -47,9 +49,13 @@ function doctor() {
   }
 }
 
-function init(input) {
+function init(input, translation) {
   if (ready()) throw Error('This checkout already has a project. Use a fresh checkout for another paper.')
-  run(python, ['-X','utf8','-B','project.py','--init',resolve(input)], {stdio:'inherit'})
+  const native = /\.tex$/i.test(input)
+  if (translation && !native) throw Error('--zh requires a .tex main file')
+  run(python, ['-X','utf8','-B',native?'latex_import.py':'project.py','--init',resolve(input),
+    ...(translation?['--zh',resolve(translation)]:[])], {stdio:'inherit'})
+  if (native && !translation) console.log('No translation supplied. The right pane contains English placeholders.')
 }
 function prepareDemo() {
   if (fs.existsSync(cwd) && fs.lstatSync(cwd).isSymbolicLink()) throw Error('Unsafe demo directory')
@@ -75,8 +81,12 @@ function plugin() {
 
 try {
   if (command === 'doctor') doctor()
-  else if (command === 'init' && args.length === 1 && !demo) {
-    init(args[0])
+  else if (command === 'inspect' && !demo && (args.length===1||args.length===3&&args[1]==='--out')) {
+    const json = run(python,['-X','utf8','-B','latex_import.py','--inspect',resolve(args[0])],{maxBuffer:16000000})
+    if (args[2]) fs.writeFileSync(resolve(args[2]),json,{flag:'wx',mode:0o600})
+    else process.stdout.write(json)
+  } else if (command === 'init' && !demo && (args.length===1||args.length===3&&args[1]==='--zh')) {
+    init(args[0],args[2])
     console.log('Project ready. Run node cli.mjs start')
   } else if (['demo','stop','start','plugin','finish'].includes(command)) {
     if (command === 'demo') prepareDemo()

@@ -18,6 +18,7 @@ def begin(d,scope):
  src=jobs/d['englishJob']/'english' if d.get('englishJob') else root/'template'
 
  if scope['type']=='section':
+  if isinstance(sync.m,sync.NativeRows):raise ValueError('导入的 LaTeX 工程暂不支持自动增改章节结构')
   old=next((s for s in d.get('sections',[]) if s['id']==scope.get('id')),None)
   if scope.get('id') and not old:raise ValueError('找不到目标章节')
   if old:scope.update({k:old[k] for k in ['id','after','englishTitle','title']})

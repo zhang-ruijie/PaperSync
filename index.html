@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PaperSync · 双语论文编辑器</title>
 <style>
 *{box-sizing:border-box}body{background:#f1f2ef;color:#20292c;margin:0;font:14px system-ui}header{position:sticky;top:0;background:#fafbf9fa;border-bottom:1px solid #ddd;display:flex;align-items:center;gap:10px;z-index:1;padding:12px 3%;flex-wrap:wrap}b{letter-spacing:1px;color:#155c50}output{margin-right:auto;color:#566965;font-size:13px}button,select{border:1px solid #cbd4d1;border-radius:7px;background:white;padding:8px;color:#254742;font:inherit;cursor:pointer}button:last-child{background:#145c50;color:white}main{max-width:940px;margin:20px auto;background:white;box-shadow:0 2px 16px #0001}article{padding:7% 9%;outline:none;font:18px/1.98 'Songti SC',SimSun,'Noto Serif CJK SC',serif;white-space:pre-wrap;overflow-wrap:anywhere}article>div{margin-bottom:14px}article>div:first-child{font:bold clamp(24px,4vw,34px)/1.45 'Songti SC',SimSun,'Noto Serif CJK SC',serif;text-align:center}article>div:nth-child(2){text-align:center;color:#798180;font:14px system-ui;margin:18px 0 42px}.section{font:bold 24px/1.6 system-ui;margin-top:34px}.sub{font:bold 19px/1.7 system-ui;margin-top:26px}.caption{font:15px/1.7 system-ui;color:#425f61;text-align:center}.caption:before{content:'';display:block;width:100%;aspect-ratio:var(--ratio);background:var(--img) center/contain no-repeat;margin:24px 0 12px}img{width:100%;display:block;border-top:12px solid #eee}aside{padding:12px 7%;color:#52675e}summary{padding:20px;cursor:pointer}::selection{background:#cceade}::highlight(notes){background:#ffe4a3} @media(max-width:600px){article{padding:6%;font-size:17px}header{gap:5px;font-size:12px}output{max-width:45vw}}
-[hidden]{display:none!important}body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}header{padding:8px 1.5%;gap:6px}header output{font-size:12px}header button,header select{padding:7px 9px}header [aria-pressed=true],#send{background:#145c50;color:white}#workspace{display:flex;min-height:0;flex:1;gap:2px;background:#ced4d1}#workspace>*{min-width:0;flex:1}main{overflow:auto;margin:0;max-width:none;background:#f1f2ef;position:relative}article{margin:0 auto;max-width:940px;background:white}article{padding:clamp(20px,5vw,65px) clamp(18px,4vw,62px);font-size:17px}section{display:flex;flex-direction:column;background:#e0e4e3;min-height:0}.controls{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 2px;font-size:13px;background:#f5f6f4;flex-wrap:wrap}.controls input{width:48px;padding:4px;border:1px solid #cbd4d1;border-radius:5px}.controls button,.controls select{padding:3px 8px}.pages{position:relative;flex:1;overflow:auto;padding:10px;overflow-anchor:none}.pages img{aspect-ratio:17/22;width:var(--page,100%);border:none;display:block;box-shadow:0 1px 6px #24313930;margin:0 auto 16px}#compare[aria-pressed=true]{background:#ddece6;color:#145c50;border-color:#145c50}@media(max-width:720px){header b{display:none}header output{width:100%}header button,header select{padding:5px;font-size:12px}.controls{font-size:11px;gap:2px}.controls strong{width:100%;text-align:center}.pages{padding:4px}.controls button,.controls select{padding:3px}.controls input{width:37px}}
+[hidden]{display:none!important}body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}header{padding:8px 1.5%;gap:6px}header output{font-size:12px}header button,header select{padding:7px 9px}header [aria-pressed=true],#send{background:#145c50;color:white}#workspace{display:flex;min-height:0;flex:1;gap:2px;background:#ced4d1}#workspace>*{min-width:0;flex:1}main{overflow:auto;margin:0;max-width:none;background:#f1f2ef;position:relative}article{margin:0 auto;max-width:940px;background:white}article{padding:clamp(20px,5vw,65px) clamp(18px,4vw,62px);font-size:17px}section{display:flex;flex-direction:column;background:#e0e4e3;min-height:0}.controls{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 2px;font-size:13px;background:#f5f6f4;flex-wrap:wrap}.controls input{width:48px;padding:4px;border:1px solid #cbd4d1;border-radius:5px}.controls button,.controls select{padding:3px 8px}.pages{position:relative;flex:1;overflow:auto;padding:10px;overflow-anchor:none}.pages img{aspect-ratio:auto 17/22;width:var(--page,100%);border:none;display:block;box-shadow:0 1px 6px #24313930;margin:0 auto 16px}#compare[aria-pressed=true]{background:#ddece6;color:#145c50;border-color:#145c50}@media(max-width:720px){header b{display:none}header output{width:100%}header button,header select{padding:5px;font-size:12px}.controls{font-size:11px;gap:2px}.controls strong{width:100%;text-align:center}.pages{padding:4px}.controls button,.controls select{padding:3px}.controls input{width:37px}}
 ::highlight(land){background:#98e5c6}#right img{cursor:text;user-select:none}#inline,dialog{background:#fffefa;border:1px solid #457c6c;border-radius:10px;padding:12px;color:#173d33;box-shadow:0 6px 34px #0e322a40}#inline{position:fixed;z-index:10}dialog{width:min(780px,93vw)}dialog::backdrop{background:#10262066}textarea{display:block;width:100%;margin:9px 0;padding:9px;border:1px solid #bbc9c3;border-radius:5px;font:17px/1.7 'Songti SC',SimSun,'Noto Serif CJK SC',serif;outline-color:#227563;resize:vertical}#prior{height:55vh}#mine,#other{height:22vh}footer{display:flex;justify-content:space-between;align-items:center;gap:5px}footer button:last-child{background:#145c50;color:white}#online,small{color:#517567}#location{font-weight:600}#line{max-height:50vh}#inline footer small{font-size:11px}@media(max-width:650px){#inline footer small{display:none}#inline{padding:6px}}
 #right #line{position:absolute;display:block;z-index:2;outline:none;resize:none;box-shadow:none;border:0;border-radius:0;padding:0;margin:0;transform-origin:left top;overflow:hidden;background:transparent;color:transparent;caret-color:#007565;font-family:"Songti SC",SimSun,"Noto Serif CJK SC","Times New Roman",serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:none}#right #line.writing{background:white;color:#101010}#right #line::selection{background:#71c5ec77;color:inherit}
 #submitBox{width:min(920px,96vw)}#pairs{padding-right:5px}.bar,.unit{background:#f4f6f4;padding:12px;margin:6px 0;border-radius:6px}.bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:2;background:#e6efeb}.bar b{margin-right:auto}.unit select{float:right}.unit[data-state=accept]{background:#e4f4ec}.unit[data-state=undo]{background:#ffefe3}.sentence{display:grid;grid-template-columns:70px 1fr;margin-top:12px;line-height:1.6}.sentence small{color:#526b63}.sentence span{font-size:15px;color:#1e302a}#submitBox footer{padding-top:12px}button:disabled{opacity:.55}
@@ -170,7 +170,7 @@ function arrangeToolbar(){
  more.innerHTML='<summary aria-label="更多操作" title="更多操作">•••</summary><div class="paperMenu"><button id="sectionOpen">增改章节</button><button id="endReview" hidden>结束本轮审核</button></div>'
  const menu=more.querySelector('.paperMenu')
  menu.prepend($('#save'));menu.append($('#batchOpen'),$('#history'))
- menu.insertAdjacentHTML('beforeend','<hr style="border:0;border-top:1px solid var(--paper-line)"><button id="jumpEnglish" title="⌘⌥J / Ctrl+Alt+J">定位英文原段</button><label class="followOption"><input type="checkbox" id="followEnglish" checked>点击中文时定位英文</label>')
+ menu.insertAdjacentHTML('beforeend','<hr style="border:0;border-top:1px solid var(--paper-line)"><button id="jumpEnglish" title="⌘⌥J / Ctrl+Alt+J">定位英文对应句</button><label class="followOption"><input type="checkbox" id="followEnglish" checked>点击中文时定位英文</label>')
  $('#send').insertAdjacentHTML('beforebegin','<button hidden id="proposalOpen">对话建议</button>')
  $('#reviewStrip').before(more)
  menu.addEventListener('click',e=>{if(e.target.closest('button'))more.open=false})
@@ -383,7 +383,7 @@ async function render(){
  if(r.diagnostic)throw Object.assign(Error(r.diagnostic.message),{diagnostic:r.diagnostic})
  if(!r.images?.length)throw Error('未能读取编译结果')
  window.showCompileError?.(null)
- pane(right,'中文编译稿',r.images)
+ pane(right,translationLabel,r.images)
  cache={text,map:r.map,extra:r.extraSections,starts:[1,1,...r.sections]}
 }
 function align(i){
@@ -497,6 +497,13 @@ function sourceRow(base,text,offset){
   if(unique(old,line)&&unique(rows,line))return old.indexOf(line)+1
   return
  }
+ // Recover a surviving part of a paragraph split by a note or a line break.
+ if(line.length>=10&&unique(rows,line)){
+  const ids=old.flatMap((s,j)=>s.includes(line)?[j+1]:[])
+  if(ids.length===1)return ids[0]
+  const matched=uniqueFragment(base,line,Math.min(offset-text.lastIndexOf('\n',offset-1)-1,line.length-1))
+  if(matched!=null)return base.slice(0,matched).split('\n').length
+ }
  // Allow a one-for-one rewrite only between unambiguous neighbours.
  function neighbour(k){
   if(k<0)return -1
@@ -506,6 +513,24 @@ function sourceRow(base,text,offset){
  }
  const lo=neighbour(i-1),hi=neighbour(i+1)
  if(hi-lo===2&&!rows.includes(old[lo+1]))return lo+2
+}
+function uniqueFragment(original,draft,point){
+ for(const width of [36,18,10]){
+  if(draft.length<width)continue
+  for(const delta of [width>>1,0,width-1]){
+   const start=Math.max(0,Math.min(point-delta,draft.length-width))
+   const part=draft.slice(start,start+width),pos=original.indexOf(part)
+   if(pos!==-1&&original.lastIndexOf(part)===pos)return pos+point-start
+  }
+ }
+}
+function originalOffset(line,draft,point){
+ if(line===draft)return point
+ const first=line.indexOf(draft)
+ if(first!==-1&&first===line.lastIndexOf(draft))return first+point
+ if(line.startsWith(draft.slice(0,point+1)))return point
+ if(line.endsWith(draft.slice(point)))return line.length-draft.length+point
+ return uniqueFragment(line,draft,point)
 }
 function flashLines(pane,boxes){
  pane.clearFlash?.()
@@ -517,8 +542,8 @@ function flashLines(pane,boxes){
  })
  function paint(){
   for(const {img,mark,l,t,r,b} of lines){
-   const k=img.offsetWidth/612
-   Object.assign(mark.style,{left:img.offsetLeft+l*k+'px',top:img.offsetTop+t*k+'px',width:(r-l)*k+'px',height:(b-t)*k+'px'})
+   const k=img.offsetWidth/612,ky=img.offsetHeight/792
+   Object.assign(mark.style,{left:img.offsetLeft+l*k+'px',top:img.offsetTop+t*ky+'px',width:(r-l)*k+'px',height:(b-t)*ky+'px'})
   }
  }
  const observer=new ResizeObserver(paint)
@@ -531,21 +556,21 @@ function flashLines(pane,boxes){
  }
  pane.clearFlash=clear
 }
-let englishLocations={}
-function revealEnglish(id){
+let englishLocations={},englishSentences={},englishLinks={}
+function revealEnglish(id,offset){
  if(left.hidden||!dual)return false
  left.clearFlash?.()
- const lines=englishLocations[id]
+ const target=englishTarget(id,get(),offset),lines=target?.boxes
  if(!lines?.length)return false
  const pages=left.lastChild,[pg,l,t,r]=lines[0],img=pages.children[pg]
  if(!img?.offsetWidth)return false
- const k=img.offsetWidth/612,x=img.offsetLeft+l*k,y=img.offsetTop+t*k
+ const k=img.offsetWidth/612,ky=img.offsetHeight/792,x=img.offsetLeft+l*k,y=img.offsetTop+t*ky
  const inView=x>=pages.scrollLeft&&img.offsetLeft+r*k<=pages.scrollLeft+pages.clientWidth
  const bottom=lines.at(-1)
- const visible=y>=pages.scrollTop+8&&bottom[0]===pg&&img.offsetTop+bottom[4]*k<=pages.scrollTop+pages.clientHeight-8
+ const visible=y>=pages.scrollTop+8&&bottom[0]===pg&&img.offsetTop+bottom[4]*ky<=pages.scrollTop+pages.clientHeight-8
  left.scrollToPoint(inView?pages.scrollLeft:x-16,visible?pages.scrollTop:y-pages.clientHeight*.2)
  flashLines(left,lines)
- return true
+ return target
 }
 const followOption=$('#followEnglish')
 try{followOption.checked=localStorage.getItem('papersync.follow')!=='off'}catch{}
@@ -553,8 +578,11 @@ followOption.onchange=()=>{
  try{localStorage.setItem('papersync.follow',followOption.checked?'on':'off')}catch{}
  if(!followOption.checked)left.clearFlash?.()
 }
-function followEnglish(id){
- if(followOption.checked&&dual)revealEnglish(id)
+let pdfClick
+function followEnglish(id,offset){
+ if(mode==='cn')pdfClick={offset,rev,serial,scroll:right.lastChild.scrollTop,x:right.lastChild.scrollLeft,caret:field.selectionStart}
+ if(followOption.checked&&dual&&!left.hidden&&!revealEnglish(id,offset))
+  msg('未能确认对应英文，已保留英文阅读位置')
 }
 let clickedSpot
 a.addEventListener('click',e=>{
@@ -565,10 +593,11 @@ a.addEventListener('click',e=>{
  const offset=editorOffset(sel.focusNode,sel.focusOffset)
  if(offset!=null){
   clickedSpot={offset,rev,serial,scroll:main.scrollTop}
-  followEnglish(sourceRow(baseline,get(),offset))
+  followEnglish(sourceRow(baseline,get(),offset),offset)
  }
 })
 function readingTarget(){
+ if(mode==='cn'&&pdfClick&&pdfClick.rev===rev&&pdfClick.serial===serial&&pdfClick.scroll===right.lastChild.scrollTop&&pdfClick.x===right.lastChild.scrollLeft&&(!active||pdfClick.caret===field.selectionStart))return pdfClick
  if(active)return {offset:active.lo+field.selectionStart}
  if(mode!=='edit')return previewSpot()
  const spot=editorSpot()
@@ -583,11 +612,13 @@ $('.paperMore summary').addEventListener('pointerdown',()=>{
 })
 async function locateCurrent(spot=readingTarget()){
  if(composing||working||switching||blocked||refreshing||document.querySelector('dialog[open]'))return
- if(mode==='en')return msg('请在中文稿中定位英文原段')
+ if(mode==='en')return msg('请在中文稿中定位英文对应句')
  const id=spot&&sourceRow(baseline,get(),spot.offset)
- if(!englishLocations[id])return msg('未能可靠定位英文原段，已保留阅读位置')
+ if(!englishLocations[id])return msg('未能可靠定位英文对应句，已保留阅读位置')
  if(!dual)await change(mode,true)
- if(dual&&revealEnglish(id))msg('已定位英文原段 · 仅对照')
+ if(!dual)return
+ const target=revealEnglish(id,spot.offset)
+ msg(target?(target.word?'已定位英文词或数值':'已定位英文对应句'):'未能确认对应英文，已保留英文阅读位置')
 }
 $('#jumpEnglish').onclick=()=>{
  const saved=menuTarget
@@ -628,7 +659,7 @@ async function change(next,both){
  document.querySelectorAll('[data-mode]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.mode===next))
  $('#save').hidden=main.hidden;$('#send').hidden=next==='en'
  if(!left.hidden&&leftWasHidden){
-  if(!spot||!followOption.checked||!revealEnglish(sourceRow(baseline,get(),spot.offset)))left.go(en[current])
+  if(!spot||!followOption.checked||!revealEnglish(sourceRow(baseline,get(),spot.offset),spot.offset))left.go(en[current])
  }
  if(!right.hidden&&was!=='cn'){
   if(!spot||!previewReveal(spot))right.go(cache.starts[current]||1)
@@ -660,16 +691,21 @@ function caretFor(pos){
   pos-=block.textContent.length+1
  }
 }
-let pendingJob=null,enVersion
+let pendingJob=null,enVersion,translationLabel='中文编译稿'
 async function updateEnglish(d){
  const edition=d.englishJob||null
  if(edition===enVersion)return
- englishLocations={}
+ englishLocations={};englishSentences={};englishLinks={};pdfClick=null
  left.clearFlash?.()
  const response=await call({english:true})
  if(d.rev!==rev||(response.englishJob||null)!==edition)return
  if(!response.images?.length)throw Error('未能读取英文 PDF，请检查项目是否已成功编译。')
+ if(response.native){
+  $('#sectionOpen').hidden=true
+  translationLabel=response.native.translated?'中文对照稿':'待译对照稿（英文占位）'
+ }
  englishLocations=response.locations||{}
+ englishSentences=response.sentences||{};englishLinks=response.links||{}
  en=response.starts||[1,1];enExtra=response.extra||{}
  Object.assign(assets,originalAssets,response.figures||{})
  for(const el of a.querySelectorAll('.caption'))decorateCaption(el)
@@ -1065,7 +1101,7 @@ function markPages(){
  for(const [x,y,k] of points){
  if(k<pos||k>=end)continue
  if(!seg||Math.abs(seg.y-y)>4||x<seg.x-1||x>seg.last+25){
- seg={x,y,last:x,pg,e};segments.push(seg)
+ seg={x,y,last:x,pg,e,offset:k};segments.push(seg)
  }else seg.last=x
  }
  })
@@ -1079,7 +1115,7 @@ function markPages(){
  const seen=new Set()
  function attach(n,s,pin){
  pages.append(n);n.dataset.key=s.e.key;n.dataset.group=s.e.id
- n.onclick=ev=>{ev.stopPropagation();followEnglish(s.e.id);showPick(s.e,pin,n)}
+ n.onclick=ev=>{ev.stopPropagation();followEnglish(s.e.id,s.offset);showPick(s.e,pin,n)}
  n.onpointerdown=ev=>ev.stopPropagation()
  ;(s.nodes??=[]).push([n,pin])
  }
@@ -1293,6 +1329,11 @@ function position(){
 }
 new ResizeObserver(position).observe(right)
 let active=null,saving=false,composing=false,auto,refreshing=false,blocked=false,serial=0
+field.addEventListener('click',()=>{
+ if(!active||composing||field.selectionStart!==field.selectionEnd)return
+ const offset=active.lo+Math.min(field.selectionStart,Math.max(0,field.value.length-1))
+ followEnglish(sourceRow(baseline,get(),offset),offset)
+})
 field.addEventListener('pointerdown',e=>{if(active&&e.button===0)twice(e,{pg:active.pg,offset:active.lo+field.selectionStart})})
 function replaceDoc(d){
  const scroll=main.scrollTop
@@ -1368,8 +1409,8 @@ function openLine({offset,pg,img,after}){
  field.focus({preventScroll:true})
  const caret=offset-lo+(after?widthAt(offset):0)
  field.setSelectionRange(caret,caret)
- followEnglish(sourceRow(baseline,str,offset))
  status('仅改中文 · 双击转自适应')
+ followEnglish(sourceRow(baseline,str,offset),offset)
 }
 function applyField(){
  field.classList.add('writing');position()
@@ -1633,7 +1674,7 @@ $('#offerAccept').onclick=async()=>{
 }
 
 if(!embedded)window.addEventListener('online',watch)
-async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
+async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.4.0'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
 const d=await call({})
 setBound(d.thread)
 if(rev===undefined){show(d);restoreDraft(d)}

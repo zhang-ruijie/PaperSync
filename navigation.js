@@ -185,7 +185,7 @@
    const rows=englishLocations[id]
    if(rows?.length){
     const [page,x,y]=rows[0],img=left.lastChild.children[page],k=img.offsetWidth/612
-    left.scrollToPoint(img.offsetLeft+x*k-26,img.offsetTop+y*k-(item.kind==='figure'?left.clientHeight*.56:48))
+    left.scrollToPoint(img.offsetLeft+x*k-26,img.offsetTop+y*img.offsetHeight/792-(item.kind==='figure'?left.clientHeight*.56:48))
     flashLines(left,rows)
    }else left.go(enExtra[extra]||en[chapter]||1)
   }
