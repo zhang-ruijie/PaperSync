@@ -75,6 +75,7 @@ if __name__=='__main__':
  try:
   d=document()
   if sys.argv[1]=='begin':print(begin(d,json.load(sys.stdin)))
+  elif sys.argv[1]=='begin-id':print(begin(d,json.load(sys.stdin)).name)
   elif sys.argv[1]=='finish':finish(d,jobs/str(uuid.UUID(sys.argv[2])))
   else:raise ValueError('未知操作')
  except Exception as exc:sys.exit(str(exc))

@@ -43,7 +43,7 @@ function fixture(id,versions){
  fs.copyFileSync(dir+'proposal.json',dir+'reply.tmp')
  fs.renameSync(dir+'reply.tmp',dir+'reply.json')
 }
-const finish=id=>execFileSync(python,['-B','bridge.py','finish',id],{cwd:app,env,timeout:160000,stdio:'pipe'})
+const finish=id=>execFileSync(process.execPath,['cli.mjs','finish',id],{cwd:app,env,timeout:160000,stdio:'pipe'})
 
 try{
  fs.mkdirSync(app)
@@ -78,6 +78,8 @@ try{
 
  for(const lang of ['zh','en']){
   const {id}=await a.desk('revise',{selection:selection(lang),message:'只改选中部分'})
+  assert.match(id,/^[0-9a-f-]{36}$/)
+  assert.equal(fs.readFileSync(job(id)+'receipt.txt','utf8'),'fixture-only')
   const ok={title:'A',english:en[7].slice(0,3)+'test'+en[7].slice(7),chinese:zh[6].slice(0,3)+'测试'+zh[6].slice(7)}
   const key=lang==='zh'?'chinese':'english'
   fixture(id,[ok,{...ok,title:'B',[key]:ok[key]+'!'}])
