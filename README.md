@@ -1,22 +1,38 @@
 # PaperSync
 
-**Read a paper in Chinese, revise it in either language, and review the English and Chinese changes together.**
+**简体中文** · [English](README.en.md) · [双语示例](examples/reading.json) · [审核协议](REVISION.md) · [MIT 许可](LICENSE)
 
-[中文安装与使用](README.zh-CN.md) · [Example manuscript](examples/reading.json) · [Review protocol](REVISION.md) · [MIT](LICENSE)
+**对照英文原稿读中文译文，在原文中修改并审核 Codex 的双语修订。**
 
-PaperSync is a local editor with a Chinese interface. It compiles both PDFs locally with LaTeX. On the Chinese page, click to edit a line, double-click to enter the flowing editor, or drag over text to leave a note. Use the English editor to change a paired source paragraph and request a Chinese translation that preserves your English wording.
+PaperSync 是一款在本机运行的双语 LaTeX 论文编辑器。左侧显示英文原稿，右侧显示中文译稿。你可以在编译预览里查看分页和双栏排版，也可以切换到自适应编辑，让文字随窗口宽度换行。
 
-| Task | Where to start |
+想重写摘要时，可以直接在中文摘要末尾加一句话。
+
+> （请重写整段摘要，保留实验数字，突出研究动机。）
+
+点击「提交给 Codex」，勾选摘要并选择「生成后先审核」，就能在原文旁比较英文候选和中文回译，再决定采用哪些改动。
+
+| 想做什么 | 怎么操作 |
 | --- | --- |
-| Read side by side | Open the comparison link, use the outline, locate matching sentences and pin figures or tables. |
-| Revise selected passages | Choose the changed paragraphs to submit. Keep the rest as drafts. Compare candidates in context, defer a change, or accept a batch. |
-| Check a problem | Jump to a compilation diagnostic and trial-compile a supported fix before accepting it. |
-| Review with Codex | Ask a question, send an edit to the current session or add a section. The revision protocol separates intent, writing and independent review. |
-| Recover work | Use local Git snapshots, shared review choices and conflict detection across windows. |
+| 找到对应的英文 | 单击中文句子，左栏会高亮匹配的英文。两边共有的数字或编号可以定位到词。 |
+| 修改中文 | 在编译预览中单击文字直接输入，双击切到自适应编辑。保存中文草稿不会自动改动英文。 |
+| 修改英文 | 在左栏点「编辑英文」，保留 LaTeX 标记。提交选中的段落后，审核中文回译。 |
+| 提问或批注 | 拖选正文后选择「提问」或「批注」。批注保存在本机，也可以稍后转成修改请求。 |
+| 审核与恢复 | 在上下文中比较候选，逐处采用、批量处理或暂缓决定。可通过本地 Git 历史恢复早期版本。 |
 
-## Start with the example
+## 快速开始
 
-Install Node.js 22+, Git 2.28+, tar, Python 3.10+ and a TeX distribution with XeLaTeX, ctex, xeCJK, geometry and graphicx. Install a Simplified Chinese font such as [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk). PaperSync also recognizes SimSun, Microsoft YaHei, Songti SC, PingFang SC and older Fandol installations. For a standalone `NotoSansCJKsc-Regular.otf`, set `PAPERSYNC_FONTS_DIR` to its directory. Put the executables on PATH. The Node application uses built-in modules. Run these commands in the extracted repository.
+支持 Windows、macOS 和 Linux。可以先用示例体验本地编辑、编译预览和版本历史。需要提问或同步双语稿时，再[连接 Codex](#连接当前-codex-对话)。
+
+### 安装依赖
+
+- **运行环境**　Node.js 22 或更高版本、Python 3.10 或更高版本、Git 2.28 或更高版本，以及 tar。
+- **LaTeX**　需要 XeLaTeX、ctex、xeCJK、geometry 和 graphicx。可安装完整的 TeX Live，macOS 也可使用 MacTeX。
+- **中文字体**　支持宋体、微软雅黑、华文宋体、苹方、Fandol 和 [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk)。如果单独下载了 `NotoSansCJKsc-Regular.otf`，可将 `PAPERSYNC_FONTS_DIR` 指向字体所在目录。
+
+### 运行示例
+
+下载并解压项目后，重新打开终端，进入包含 `cli.mjs` 的目录，按系统运行以下命令。
 
 **Windows PowerShell**
 
@@ -27,7 +43,7 @@ node cli.mjs doctor
 node cli.mjs demo
 ```
 
-**macOS and Linux**
+**macOS 和 Linux**
 
 ```sh
 python3 -m venv .venv
@@ -36,67 +52,94 @@ node cli.mjs doctor
 node cli.mjs demo
 ```
 
-Open the printed local URL. The fictional example lives in `.papersync-demo/` and keeps its own drafts and history. Use `node cli.mjs stop --demo` to stop its server. Run `demo` again to resume. The desktop and web workflows target macOS, Windows and Linux. See the [test matrix](https://github.com/zhang-ruijie/PaperSync/actions/workflows/test.yml) for the results on each platform. Tests simulate Codex responses.
+打开命令打印的本机链接。示例保存在 `.papersync-demo/`，与正式项目隔离。用 `node cli.mjs stop --demo` 停止服务，下次运行 `node cli.mjs demo` 可以继续。可在 [GitHub Actions](https://github.com/zhang-ruijie/PaperSync/actions/workflows/test.yml) 查看三系统测试结果。
 
-## Import a manuscript
+## 导入自己的论文
 
-### Existing LaTeX project
+每个项目目录可以保存一篇论文和一个独立示例。请按稿件格式选择下面一种导入方式。初始化会拒绝覆盖已有稿件，换稿时请使用新的源码目录。
 
-Use a fresh checkout and a **trusted UTF-8 LaTeX article**. The left PDF uses the original class, paper size and columns. PaperSync copies referenced files into a private workspace, including literal `\input{...}` and `\include{...}` files. Approved changes patch mapped source ranges in a new edition. Your original files stay in place. Try the [A4 example](examples/paths.tex) with its [translation](examples/paths.zh.txt).
+### 已有 LaTeX 工程
+
+请只导入可信的 UTF-8 LaTeX 工程。左栏使用原稿的文档类、纸张和栏数。程序会把主文件和已识别的依赖复制到本地工作区，支持用 `\input{...}` 或 `\include{...}` 引入子文件。采用修改时只在新版副本中替换相应源文，原工程不会被覆盖。
+
+<details>
+<summary>用仓库中的 A4 双栏示例试一次 LaTeX 导入</summary>
+
+以下命令会将[英文示例](examples/paths.tex)和[配套译文](examples/paths.zh.txt)导入当前目录，占用正式项目的位置。请在单独的源码目录中试用。
 
 ```sh
 node cli.mjs init examples/paths.tex --zh examples/paths.zh.txt
 node cli.mjs start
 ```
 
-For your own paper, `inspect` lists editable rows without running TeX. Fill only the `zh` fields in the new JSON file, yourself or with Codex, before running `init`.
+</details>
+
+如果手上只有英文原稿，先列出可编辑段落。这一步不会编译论文。
 
 ```sh
 node cli.mjs inspect ../paper/main.tex --out ../pairs.json
+```
+
+在 `pairs.json` 中自己填写或让 Codex 翻译每项的 `zh` 字段，保留条目顺序、`kind` 和 `en`。已有配套译文时，可以直接用译文文件替换下面的 `../pairs.json`。
+
+```sh
 node cli.mjs init ../paper/main.tex --zh ../pairs.json
 node cli.mjs start
 ```
 
-- English compilation defaults to XeLaTeX. For a pdfLaTeX project append `--engine pdflatex` to the `init` command. Revisions reuse the selected engine. Chinese previews always use XeLaTeX.
-- `--zh` also accepts a matching Chinese `.tex` with the same editable block types in the same order, or UTF-8 text with one translation per inspected row. Omit it to start with clearly labeled English placeholders. Import never sends text to a model.
-- Use a conventional `\title`, `document` environment and at least one `\section`. Install the class and packages the project needs. Use literal relative paths inside the project. Include a matching prebuilt `.bbl` for bibliographies. Check references in the PDF. BibTeX, Biber and arbitrary build scripts are not run.
-- The right PDF uses the shared Chinese two-column template for editable text. Floats, display equations and appendices stay in the English source. Explicitly referenced `.txt` listings are included. Section insertion is disabled for native imports. Dynamic paths, complex macros and some journal templates may require preparation.
-- In Chinese text, try `$x_i^2$`, `\(\frac{\alpha}{2}\)`, `\textbf{bold}` or `\emph{emphasis}`. Common inline math and simple formatting are recognized. Unsupported commands are shown literally.
-- Click a Chinese sentence to locate its counterpart in the English PDF or draft. Shared numbers and identifiers can highlight just the matching term. Sentence pairing estimates splits and joins using order, lengths and shared terms. Check uncertain matches against the source. Unmapped notes do not trigger a paragraph-wide highlight.
+- 英文默认用 XeLaTeX。如果原项目用 pdfLaTeX，请在导入命令末尾加上 `--engine pdflatex`。后续修订会沿用所选引擎，中文仍由 XeLaTeX 编译。
+- `--zh` 也接受可编辑段落类型与顺序一致的中文 `.tex`，或按导出顺序每行一段的 UTF-8 译文。省略时右侧显示标明待译的英文占位稿。导入不会自动调用模型。
+- 主文件应包含 `\title`、`document` 环境和至少一个 `\section`。请先安装原稿所需的文档类和宏包，依赖使用工程内的固定相对路径。程序不运行 BibTeX、Biber 或自定义脚本，需要参考文献时请提供配套的 `.bbl`，编译后检查引用。
+- 右栏用通用中文双栏模板排版可编辑的正文。浮动图表、行间公式和附录保留在英文原稿中。支持显式引用的 `.txt` 代码清单。原生工程暂不支持自动增改章节结构，动态路径、复杂宏和部分期刊模板可能需要先整理。
+- 中文稿可以用 `$x_i^2$`、`\(\frac{\alpha}{2}\)`、`\textbf{加粗}` 和 `\emph{强调}`。支持常用行内公式和简单格式，其他命令按文字显示。
+- 对照时单击中文，左栏英文 PDF 或英文草稿会高亮对应句。两边共有的数字、编号等可精确到词。程序结合顺序、长度和共有词估计拆句或合句，建议核对复杂改写。找不到对应位置的批注不会触发整段高亮。
 
-### Paired text
+### 已有中英文纯文本
 
-Make a UTF-8 JSON file **outside the checkout** using [reading.json](examples/reading.json) as a guide. This workflow typesets both languages in a shared two-column article template.
+把[示例文件](examples/reading.json)复制到项目外，保存为 UTF-8 编码的 `manuscript.json`，按中英文对应关系填写。这个入口使用通用双栏模板。
 
-```json
-[
-  {"kind":"title","en":"Footpaths","zh":"小径"},
-  {"kind":"author","en":"Sample Author","zh":"示例作者"},
-  {"kind":"abstract","en":"We compare two paths.","zh":"我们比较两条小径。"},
-  {"kind":"section","en":"Introduction","zh":"引言"},
-  {"kind":"paragraph","en":"One path follows the river.","zh":"一条小径沿河延伸。"}
-]
-```
-
-Begin with `title`, `author`, `abstract` and optional `keywords`. Follow with 1–99 sections. Use `paragraph` and `subsection` blocks as needed. Each language takes one line per block. An optional `figure` or `table` block needs bilingual captions and a `file` such as `plot.pdf`, a trusted, single-page PDF in the JSON directory.
+| 项目 | 规则 |
+| --- | --- |
+| 文首 | 按顺序填写 `title`、`author`、`abstract`。`keywords` 可省略。 |
+| 正文 | 从 `section` 开始，支持 1 至 99 个主节。`subsection` 是小节，`paragraph` 是段落。 |
+| 双语文字 | 每项都含 `en` 和 `zh`，用单行纯文本填写。标题不需要人工编号。 |
+| 图或表 | 用 `figure` 或 `table`，在双语题注之外加 `file`，值为 JSON 同目录的单页 PDF 文件名，例如 `plot.pdf`。 |
 
 ```sh
 node cli.mjs init ../manuscript.json
 node cli.mjs start
 ```
 
-Use a fresh checkout for each project. Initialization refuses to replace existing work. Run `node cli.mjs stop` from the same session to stop the server. The original English PDF lives in `template/main.pdf`. Approved English editions live in `submissions/<englishJob>/english/main.pdf`. The latest successfully compiled Chinese preview for the saved text lives in `compiled/cn.pdf`.
+### 查看编译结果与停止服务
 
-## Connect Codex
+在原会话执行 `node cli.mjs stop` 即可停止正式项目服务。
 
-Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs start` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound.
+最新保存稿的中文编译预览在 `compiled/cn.pdf`。初始英文稿在 `template/main.pdf`。同步后，在本地 `paper.json` 找到 `englishJob`，对应的英文文件在 `submissions/<englishJob>/english/`。
 
-Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_PDFLATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
+## 连接当前 Codex 对话
 
-An optional `node cli.mjs plugin` command (or `plugin --demo`) writes a machine-specific Codex plugin descriptor for the local stdio MCP server. Keep this directory private. The MCP panel provides basic document access. Use the browser link for the complete editor and session queue.
+在要接收任务的 Codex 对话中打开项目目录，让它运行 `node cli.mjs start`。使用示例时让它运行 `node cli.mjs demo`。打开该对话返回的链接。请勿跨会话复用地址。
 
-## Privacy and development
+- **只在本机写作**　无会话也可编辑、预览、保存和查看历史。`doctor` 将可选的 Codex 检查标为 `SKIP` 时仍可本地使用。
+- **提出修改要求**　可以把要求写在中文段落的括号里，再点「提交给 Codex」。勾选需要同步的段落，选「生成后先审核」即可在原文核对候选。选「提交并自动同步双语」会尝试采用首选。存在冲突或无法可靠对齐时会转入审核。
+- **只记批注**　拖选后点「批注」，不会写入正文。「更多操作 → 批注与问答」里可以把它转为修改请求。选「提问」只请求回答。
+- **改英文**　点左栏「编辑英文」，保留 LaTeX 标记并修改正文。点「提交英文」勾选要回译的段落。英文必须与草稿一致，中文回译经确认后才采用。同段有两种语言的未处理编辑时，先解决冲突。
+- **边读边审**　在「大纲与图表」里定位章节。打开图表，点「固定」再打开第二张。遇到编译错误时可以定位原文。部分格式问题支持在副本上「验证修正」，确认后才改稿。
+- **参考自己的文章**　在「更多操作 → 写作参考」导入节选，勾选后启用。仅选择你允许交给 Codex 的材料。
 
-Keep the local URL private. Your project contains the full manuscript, review requests, drafts and local Git history. Confirmed AI tasks may read the bilingual manuscript for context. Style references are opt-in. Read [data handling](SECURITY.md) before using unpublished material.
+完整双语审核要求运行环境提供 `CODEX_THREAD_ID`、可使用 [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue) 的程序和独立智能体。`node cli.mjs plugin` 可生成本机 Codex 插件描述文件，示例使用 `node cli.mjs plugin --demo`。该目录包含本机路径，移动项目后请重新生成。MCP 面板提供基础功能，完整工作流请用本机网页。
 
-Run `npm test` for the core suite and `npm run test:full` for a temporary project with real typesetting and simulated reviews. See [contributing](CONTRIBUTING.md). The interaction design draws inspiration from [BiWrite](https://github.com/zzccppp/biwrite). PaperSync has its own implementation and runs independently.
+## 常见问题
+
+- **找不到工具**　可设置 `PAPERSYNC_PYTHON`、`PAPERSYNC_XELATEX`、`PAPERSYNC_PDFLATEX`、`PAPERSYNC_GIT`、`PAPERSYNC_TAR`、`PAPERSYNC_CODEX` 指向相应的可执行文件。Windows 请使用原生 `.exe` 文件。路径中不要附加参数。
+- **预览失败**　从终端确认 `xelatex --version` 可用，再检查 ctex、中文字体和 xeCJK 是否安装完整。`doctor` 检查可执行文件，示例编译才会实际加载字体和宏包。
+- **连接被拒绝**　从原对话重新执行启动命令，使用本次输出的链接。请保留尚未保存的标签页。
+- **分享或备份**　阅读[数据说明](SECURITY.md)。请勿分享本地链接、未脱敏日志、会话信息或整个工作目录。
+
+## 隐私与开发
+
+本机链接可以访问稿件，请勿公开分享。提交给 Codex 时，即使只授权修改部分段落，智能体也可能读取全文来理解上下文。使用未发表的论文前，建议先阅读[数据与安全说明](SECURITY.md)。
+
+运行 `npm test` 可检查核心功能。`npm run test:full` 会在临时项目中实际编译 PDF，并用模拟的 Codex 回复验证审核流程。详见[贡献指南](CONTRIBUTING.md)。
+
+PaperSync 的部分交互设计参考了 [BiWrite](https://github.com/zzccppp/biwrite)，代码独立实现，可单独运行。项目采用 [MIT 许可证](LICENSE)。

@@ -1,6 +1,6 @@
 # Contributing
 
-Work in a clean checkout with the example in `examples/reading.json`. Follow the [installation guide](README.md), then install `requirements-test.txt` with your virtual environment's Python.
+Work in a clean checkout with the example in `examples/reading.json`. Follow the [installation guide](README.en.md), then install `requirements-test.txt` with your virtual environment's Python.
 
 ```sh
 npm test
