@@ -41,8 +41,11 @@ def xelatex():
     return os.environ.get('PAPERSYNC_XELATEX') or shutil.which('xelatex') or 'xelatex'
 
 
-def compile_tex(folder, stem):
-    args = [xelatex(), '-no-shell-escape', '-interaction=batchmode',
+def compile_tex(folder, stem, engine='xelatex'):
+    if engine not in ('xelatex','pdflatex'):
+        raise ValueError('只支持 XeLaTeX 或 pdfLaTeX')
+    exe = xelatex() if engine=='xelatex' else (os.environ.get('PAPERSYNC_PDFLATEX') or shutil.which('pdflatex') or 'pdflatex')
+    args = [exe, '-no-shell-escape', '-interaction=batchmode',
             '-halt-on-error', '-file-line-error', stem + '.tex']
     env = dict(os.environ, openin_any='p', openout_any='p')
     fonts = os.environ.get('PAPERSYNC_FONTS_DIR')
@@ -82,13 +85,13 @@ def render(pdf, prefix, *, thumbnail=False):
     return count
 
 
-def build_english(target, pages):
+def build_english(target, pages, engine='xelatex'):
     # A first edition may have pre-rendered pages under template/. Later jobs
     # keep them beside the immutable source directory, never inside it.
     if target != pages:
         for stale in target.glob('p-*.jpg'):
             stale.unlink()
-    compile_tex(target, 'main')
+    compile_tex(target, 'main', engine)
     return render(target/'main.pdf', pages/'p')
 
 

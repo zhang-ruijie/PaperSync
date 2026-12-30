@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from latex_import import Article, layout, initialize
+from latex_import import Article, layout, initialize, unsupported, distribution_copy
 from latex_source import splice, logical
 import sync
 from intent import resolve
@@ -117,6 +117,53 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(splice(raw,logical(raw).replace('Original','New')),raw.replace('Original','New'))
         with self.assertRaises(ValueError):
             splice(raw,'Rewrite.')
+
+    def test_appendix_and_assets(self):
+        main=MAIN.replace(r'\end{document}',r'\appendices\input{supplement}\end{document}')
+        self.main.write_bytes(main.encode())
+        supplement = r"""\section{Code}
+\newcommand{\snippet}[2]{%
+ \textbf{#1}
+ \lstinputlisting[style=example]{samples/#2.txt}}
+\snippet{Input}{one}
+"""
+        (self.src/'supplement.tex').write_bytes(supplement.encode())
+        folder = self.src/'samples'
+        folder.mkdir()
+        (folder/'one.txt').write_bytes(b'fixture')
+        (folder/'two.txt').write_bytes(b'private')
+        article=Article(self.main)
+        self.assertIn('samples/one.txt',article.files)
+        self.assertNotIn('samples/two.txt',article.files)
+        self.assertEqual(len(article.rows),len(ZH))
+        self.assertFalse(unsupported('main.bbl',r'\csname url@samestyle\endcsname',b''))
+        self.assertTrue(unsupported('main.bbl',r'\csname openout\endcsname',b''))
+        self.assertTrue(unsupported('main.tex',r'\csname url@samestyle\endcsname',b''))
+
+    def test_bundled_class(self):
+        installed=self.root/'texmf'
+        installed.mkdir()
+        src=installed/'example.cls'
+        raw=br'\csname helper\endcsname'
+        src.write_bytes(raw)
+        def lookup(args,**_):
+            return str(installed if args[1].startswith('-var') else src)
+        with patch('latex_import.shutil.which',return_value='kpsewhich'), \
+                patch('latex_import.subprocess.check_output',side_effect=lookup):
+            self.assertTrue(distribution_copy('example.cls',raw))
+            self.assertFalse(distribution_copy('example.cls',raw+b'!'))
+            self.assertFalse(distribution_copy('example.tex',raw))
+            src=self.root/'example.cls'
+            src.write_bytes(raw)
+            self.assertFalse(distribution_copy('example.cls',raw))
+
+    @unittest.skipUnless(shutil.which('pdflatex') and find_spec('pypdfium2') and find_spec('PIL'),
+                         'pdfLaTeX and preview libraries required')
+    def test_pdftex(self):
+        initialize(self.main,self.zh,self.root,engine='pdflatex')
+        src=self.root/'template'
+        self.assertEqual(sync.mapping(src).info['engine'],'pdflatex')
+        self.assertTrue((src/'main.pdf').is_file())
 
     def test_reject_unsafe(self):
         for expr in (r'\input{../bad}',r'\input{/tmp/abs}',r'\input{\dynamic}',

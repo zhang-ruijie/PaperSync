@@ -1,4 +1,4 @@
-"""Import a trusted local XeLaTeX article. Inspection never invokes TeX.
+"""Import a trusted local LaTeX article. Inspection never compiles TeX.
 
 The dependency reader supports literal paths, not macro expansion. The checks
 guard against common mistakes and unsafe commands. They cannot sandbox TeX.
@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import shutil
+import subprocess
 import tempfile
 
 from latex_source import build_copy, child, relative, logical
@@ -32,6 +34,43 @@ DEPENDENCIES = {
     'usepackage': ('.sty',), 'RequirePackage': ('.sty',), 'LoadClass': ('.cls',)
 }
 COMMENT = re.compile(r'\\.|%[^\r\n]*')
+
+
+def distribution_copy(name, raw):
+    """Allow bundled TeX Live classes only when the installed bytes match."""
+    if not re.fullmatch(r'[\w][\w.-]*\.(?:cls|sty|bst)', name):
+        return False
+    kpsewhich = shutil.which('kpsewhich')
+    if not kpsewhich:
+        return False
+    try:
+        # Keep the lookup outside both the incoming project and this checkout.
+        with tempfile.TemporaryDirectory() as work:
+            def locate(arg):
+                result = subprocess.check_output([kpsewhich, arg], cwd=work, timeout=5,
+                                                 stderr=subprocess.DEVNULL, text=True).strip()
+                if not result or not Path(result).is_absolute():
+                    raise ValueError
+                return Path(result).resolve(strict=True)
+            root = locate('-var-value=TEXMFDIST')
+            installed = locate(name)
+            return (installed.is_relative_to(root) and installed.name == name
+                    and installed.stat().st_size == len(raw) and installed.read_bytes() == raw)
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return False
+
+
+def unsupported(name, text, raw):
+    if '\x00' in text or '\x01' in text:
+        return True
+    scan = masked(text)
+    if name.endswith('.bbl'):
+        # Standard generated bibliography helpers for URL style and hyphenation.
+        scan = re.sub(r'\\csname\s+(?:url@samestyle|l@#1)\\endcsname\b', '', scan)
+    if name.endswith('.tex'):
+        # The dependency pass also checks every listing's literal target.
+        scan = re.sub(r'\\lstinputlisting(?![a-zA-Z@])', '', scan)
+    return bool(HAZARD.search(scan)) and not distribution_copy(name, raw)
 
 
 def masked(text):
@@ -91,7 +130,7 @@ class Article:
         self.hashes, self.preamble = {}, {}
         self.images = ['']
         self.size = 0
-        self.in_doc = self.abstract = self.finished = False
+        self.in_doc = self.abstract = self.finished = self.appendices = False
         self.walk(self.main, 'main.tex')
         if not self.finished or 'title' not in self.preamble:
             raise ValueError('需要包含标题和 document 环境的完整 LaTeX 文章')
@@ -114,7 +153,7 @@ class Article:
         self.files[dest] = raw
         if dest.endswith(('.tex','.sty','.cls','.bbl','.bst','.bib')):
             text = raw.decode('utf-8')
-            if '\x00' in text or '\x01' in text or HAZARD.search(masked(text)):
+            if unsupported(dest, text, raw):
                 raise ValueError(f'{name} 含不支持的 I/O、动态命令或控制字符')
             if dest.endswith('.tex'):
                 self.hashes[dest] = sha256(raw).hexdigest()
@@ -171,6 +210,14 @@ class Article:
     def walk(self, name, dest, editable=True):
         raw = self.add(name, dest)
         text = masked(raw)
+        if r'\lstinputlisting' in text:
+            from listing_assets import listing_assets
+            for filename in listing_assets(text):
+                name = relative(filename)
+                if not name.endswith('.txt'):
+                    raise ValueError('代码清单仅支持项目内的 .txt 文件')
+                if name not in self.files:
+                    self.add(name, name)
         # Discover dependencies inside opaque floats as well as editable text.
         for token in COMMAND.finditer(text):
             cmd = token[1]
@@ -188,6 +235,8 @@ class Article:
             return
 
         def emit(start, end, kind=None, display=None):
+            if self.appendices:
+                return
             if kind is None:
                 if not self.in_doc:
                     return
@@ -220,9 +269,12 @@ class Article:
                 display, pos = argument(text, pos)
                 emit(cursor, match.start())
                 emit(match.start(), pos, cmd, display)
+            elif cmd in ('appendices', 'appendix'):
+                emit(cursor, match.start())
+                self.appendices = True
             elif cmd in ('input','include'):
                 emit(cursor, match.start())
-                pos = self.include(text, pos)
+                pos = self.include(text, pos, not self.appendices)
             elif cmd in ('begin','end'):
                 env, pos = argument(text, pos)
                 emit(cursor, match.start())
@@ -238,10 +290,10 @@ class Article:
                     if env in ('IEEEkeywords','keywords'):
                         emit(pos, close, 'keywords')
                     pos = end
-            elif cmd in ('label','bibliography','bibliographystyle','addbibresource','includegraphics'):
+            elif cmd in ('label','bibliography','bibliographystyle','addbibresource','includegraphics','lstinputlisting'):
                 emit(cursor, match.start())
                 _, pos = argument(text, pos)
-            elif cmd in ('maketitle','par','clearpage','newpage','appendix','tableofcontents','printbibliography'):
+            elif cmd in ('maketitle','par','clearpage','newpage','tableofcontents','printbibliography'):
                 emit(cursor, match.start())
             elif cmd == '[' or match[0] == '$$':
                 emit(cursor, match.start())
@@ -349,12 +401,13 @@ def layout(article, zh=None):
     return info, '\n'.join(text)
 
 
-def initialize(path, zh=None, root=ROOT):
+def initialize(path, zh=None, root=ROOT, engine='xelatex'):
     target, sample = root/'template', root/'sample.txt'
     if any(os.path.lexists(p) for p in (target, sample, root/'paper.json', root/'.papersync-history.git')):
         raise ValueError('项目已有稿件，请改用新目录')
     article = Article(path)
     info, text = layout(article, zh)
+    info['engine'] = engine
     if len(text)>150000:
         raise ValueError('稿件超过 15 万字预览上限')
     with tempfile.TemporaryDirectory(prefix='.init-', dir=root) as td:
@@ -386,6 +439,7 @@ if __name__ == '__main__':
     command.add_argument('--inspect', type=Path)
     command.add_argument('--init', type=Path)
     parser.add_argument('--zh', type=Path)
+    parser.add_argument('--engine',choices=('xelatex','pdflatex'),default='xelatex')
     args = parser.parse_args()
     try:
         if args.inspect:
@@ -393,6 +447,6 @@ if __name__ == '__main__':
                 parser.error('--zh is used with --init')
             print(json.dumps(Article(args.inspect).inspect(), ensure_ascii=False, indent=2))
         else:
-            initialize(args.init, args.zh)
+            initialize(args.init, args.zh, engine=args.engine)
     except Exception as exc:
         parser.exit(1, f'PaperSync: {exc}\n')

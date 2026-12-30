@@ -4,7 +4,7 @@
 
 [中文安装与使用](README.zh-CN.md) · [Example manuscript](examples/reading.json) · [Review protocol](REVISION.md) · [MIT](LICENSE)
 
-PaperSync is a local editor with a Chinese interface. It compiles two real PDFs with XeLaTeX. On the Chinese page, click to edit a line, double-click to enter the flowing editor, or drag over text to leave a note. Use the English editor to change a paired source paragraph and request a Chinese translation that preserves your English wording.
+PaperSync is a local editor with a Chinese interface. It compiles both PDFs locally with LaTeX. On the Chinese page, click to edit a line, double-click to enter the flowing editor, or drag over text to leave a note. Use the English editor to change a paired source paragraph and request a Chinese translation that preserves your English wording.
 
 | Task | Where to start |
 | --- | --- |
@@ -42,7 +42,7 @@ Open the printed local URL. The fictional example lives in `.papersync-demo/` an
 
 ### Existing LaTeX project
 
-Use a fresh checkout and a **trusted UTF-8 XeLaTeX article**. The left PDF uses the original class, paper size and columns. PaperSync copies referenced files into a private workspace, including literal `\input{...}` and `\include{...}` files. Approved changes patch mapped source ranges in a new edition. Your original files stay in place. Try the [A4 example](examples/paths.tex) with its [translation](examples/paths.zh.txt).
+Use a fresh checkout and a **trusted UTF-8 LaTeX article**. The left PDF uses the original class, paper size and columns. PaperSync copies referenced files into a private workspace, including literal `\input{...}` and `\include{...}` files. Approved changes patch mapped source ranges in a new edition. Your original files stay in place. Try the [A4 example](examples/paths.tex) with its [translation](examples/paths.zh.txt).
 
 ```sh
 node cli.mjs init examples/paths.tex --zh examples/paths.zh.txt
@@ -57,9 +57,10 @@ node cli.mjs init ../paper/main.tex --zh ../pairs.json
 node cli.mjs start
 ```
 
+- English compilation defaults to XeLaTeX. For a pdfLaTeX project append `--engine pdflatex` to the `init` command. Revisions reuse the selected engine. Chinese previews always use XeLaTeX.
 - `--zh` also accepts a matching Chinese `.tex` with the same editable block types in the same order, or UTF-8 text with one translation per inspected row. Omit it to start with clearly labeled English placeholders. Import never sends text to a model.
 - Use a conventional `\title`, `document` environment and at least one `\section`. Install the class and packages the project needs. Use literal relative paths inside the project. Include a matching prebuilt `.bbl` for bibliographies. Check references in the PDF. BibTeX, Biber and arbitrary build scripts are not run.
-- The right PDF uses the shared Chinese two-column template for editable text. Floats, display equations and other opaque environments stay in the English source. Section insertion is disabled for native imports. Dynamic paths, complex macros and some journal templates may require preparation.
+- The right PDF uses the shared Chinese two-column template for editable text. Floats, display equations and appendices stay in the English source. Explicitly referenced `.txt` listings are included. Section insertion is disabled for native imports. Dynamic paths, complex macros and some journal templates may require preparation.
 - In Chinese text, try `$x_i^2$`, `\(\frac{\alpha}{2}\)`, `\textbf{bold}` or `\emph{emphasis}`. Common inline math and simple formatting are recognized. Unsupported commands are shown literally.
 - Click a Chinese sentence to locate its counterpart in the English PDF or draft. Shared numbers and identifiers can highlight just the matching term. Sentence pairing estimates splits and joins using order, lengths and shared terms. Check uncertain matches against the source. Unmapped notes do not trigger a paragraph-wide highlight.
 
@@ -90,7 +91,7 @@ Use a fresh checkout for each project. Initialization refuses to replace existin
 
 Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs start` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound.
 
-Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
+Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_PDFLATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
 
 An optional `node cli.mjs plugin` command (or `plugin --demo`) writes a machine-specific Codex plugin descriptor for the local stdio MCP server. Keep this directory private. The MCP panel provides basic document access. Use the browser link for the complete editor and session queue.
 

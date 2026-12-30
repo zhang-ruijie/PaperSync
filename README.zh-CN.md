@@ -32,7 +32,7 @@ node cli.mjs demo
 
 ### 已有 LaTeX 工程
 
-请在新的 PaperSync 目录里导入可信的 UTF-8 XeLaTeX 工程。左栏使用原稿的文档类、纸张和栏数。程序会把主文件和已识别的依赖复制到本地工作区，支持用 `\input{...}` 或 `\include{...}` 引入子文件。采用修改时只在新版副本中替换相应源文，原工程不会被覆盖。可先试用 [A4 双栏示例](examples/paths.tex)和[配套译文](examples/paths.zh.txt)。
+请在新的 PaperSync 目录里导入可信的 UTF-8 LaTeX 工程。左栏使用原稿的文档类、纸张和栏数。程序会把主文件和已识别的依赖复制到本地工作区，支持用 `\input{...}` 或 `\include{...}` 引入子文件。采用修改时只在新版副本中替换相应源文，原工程不会被覆盖。可先试用 [A4 双栏示例](examples/paths.tex)和[配套译文](examples/paths.zh.txt)。
 
 ```sh
 node cli.mjs init examples/paths.tex --zh examples/paths.zh.txt
@@ -47,9 +47,10 @@ node cli.mjs init ../paper/main.tex --zh ../pairs.json
 node cli.mjs start
 ```
 
+- 英文默认用 XeLaTeX。如果原项目用 pdfLaTeX，请在 `init` 后加上 `--engine pdflatex` 参数。后续修订会沿用所选引擎，中文仍由 XeLaTeX 编译。
 - `--zh` 也接受可编辑段落类型与顺序一致的中文 `.tex`，或按导出顺序每行一段的 UTF-8 译文。省略时右侧显示标明待译的英文占位稿。导入不会自动调用模型。
 - 主文件应包含 `\title`、`document` 环境和至少一个 `\section`。请先安装原稿所需的文档类和宏包，依赖使用工程内的固定相对路径。程序不运行 BibTeX、Biber 或自定义脚本，需要参考文献时请提供配套的 `.bbl`，编译后检查引用。
-- 右栏用通用中文双栏模板排版可编辑的正文。浮动图表、行间公式等保留在英文原稿中。原生工程暂不支持自动增改章节结构，动态路径、复杂宏和部分期刊模板可能需要先整理。
+- 右栏用通用中文双栏模板排版可编辑的正文。浮动图表、行间公式和附录保留在英文原稿中。支持显式引用的 `.txt` 代码清单。原生工程暂不支持自动增改章节结构，动态路径、复杂宏和部分期刊模板可能需要先整理。
 - 中文稿可以用 `$x_i^2$`、`\(\frac{\alpha}{2}\)`、`\textbf{加粗}` 和 `\emph{强调}`。支持常用行内公式和简单格式，其他命令按文字显示。
 - 对照时单击中文，左栏英文 PDF 或英文草稿会高亮对应句。两边共有的数字、编号等可精确到词。程序结合顺序、长度和共有词估计拆句或合句，建议核对复杂改写。找不到对应位置的批注不会触发整段高亮。
 
@@ -88,7 +89,7 @@ node cli.mjs start
 
 ## 常见问题
 
-- **找不到工具**　可设置 `PAPERSYNC_PYTHON`、`PAPERSYNC_XELATEX`、`PAPERSYNC_GIT`、`PAPERSYNC_TAR`、`PAPERSYNC_CODEX` 指向相应的可执行文件。Windows 请使用原生 `.exe` 文件。路径中不要附加参数。
+- **找不到工具**　可设置 `PAPERSYNC_PYTHON`、`PAPERSYNC_XELATEX`、`PAPERSYNC_PDFLATEX`、`PAPERSYNC_GIT`、`PAPERSYNC_TAR`、`PAPERSYNC_CODEX` 指向相应的可执行文件。Windows 请使用原生 `.exe` 文件。路径中不要附加参数。
 - **预览失败**　从终端确认 `xelatex --version` 可用，再检查 ctex、中文字体和 xeCJK 是否安装完整。`doctor` 检查可执行文件，示例编译才会实际加载字体和宏包。
 - **连接被拒绝**　从原对话重新执行启动命令，使用本次输出的链接。请保留尚未保存的标签页。
 - **分享或备份**　阅读[数据说明](SECURITY.md)。请勿分享本地链接、未脱敏日志、会话信息或整个工作目录。

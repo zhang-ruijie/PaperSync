@@ -157,7 +157,7 @@ def build_copy(target, pages):
         info = json.loads(child(target, 'mapping.json').read_bytes())
         # Only copy the explicit dependency graph into the build directory.
         for name, expected in {**info['sourceHashes'], **info['assetHashes']}.items():
-            if not name.endswith(('.tex','.sty','.cls','.png','.jpeg','.jpg','.pdf','.bbl','.bib','.bst')):
+            if not name.endswith(('.tex','.sty','.cls','.png','.jpeg','.jpg','.pdf','.bbl','.bib','.bst','.txt')):
                 raise ValueError('未知项目资源')
             source = child(target, name)
             if not source.is_file() or source.stat().st_nlink != 1:
@@ -168,7 +168,7 @@ def build_copy(target, pages):
             dest = child(work, name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
-        count = build_english(work, work)
+        count = build_english(work, work, info.get('engine','xelatex'))
         names = ['main.pdf', 'main.aux'] + [
             'p-' + str(i+1).zfill(max(2, len(str(count)))) + '.jpg' for i in range(count)]
         for name in names:

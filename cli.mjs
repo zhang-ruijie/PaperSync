@@ -16,7 +16,7 @@ const usage = `PaperSync ${version}
   node cli.mjs demo                Start or resume the isolated example
   node cli.mjs init <input.json>   Import paired text in a fresh checkout
   node cli.mjs inspect <main.tex> [--out pairs.json]   List editable spans without compiling
-  node cli.mjs init <main.tex> [--zh translations.json|.txt|.tex]   Import a trusted XeLaTeX project
+  node cli.mjs init <main.tex> [--zh translations.json|.txt|.tex] [--engine xelatex|pdflatex]
   node cli.mjs start               Start the imported project
   node cli.mjs stop [--demo]       Stop this session's local server
   node cli.mjs plugin [--demo]     Generate a local Codex plugin descriptor
@@ -49,13 +49,20 @@ function doctor() {
   }
 }
 
-function init(input, translation) {
+function init(input, flags = []) {
   if (ready()) throw Error('This checkout already has a project. Use a fresh checkout for another paper.')
   const native = /\.tex$/i.test(input)
-  if (translation && !native) throw Error('--zh requires a .tex main file')
+  if (flags.length && !native) throw Error('--zh and --engine require a .tex main file')
+  const options = new Map()
+  for(let i=0;i<flags.length;i+=2){
+    const flag=flags[i],value=flags[i+1]
+    if(!['--zh','--engine'].includes(flag)||options.has(flag)||!value||value.startsWith('--'))
+      throw Error('Expected [--zh file] [--engine xelatex|pdflatex]')
+    options.set(flag,flag==='--zh'?resolve(value):value)
+  }
   run(python, ['-X','utf8','-B',native?'latex_import.py':'project.py','--init',resolve(input),
-    ...(translation?['--zh',resolve(translation)]:[])], {stdio:'inherit'})
-  if (native && !translation) console.log('No translation supplied. The right pane contains English placeholders.')
+    ...Array.from(options).flat()], {stdio:'inherit'})
+  if (native && !options.has('--zh')) console.log('No translation supplied. The right pane contains English placeholders.')
 }
 function prepareDemo() {
   if (fs.existsSync(cwd) && fs.lstatSync(cwd).isSymbolicLink()) throw Error('Unsafe demo directory')
@@ -85,8 +92,8 @@ try {
     const json = run(python,['-X','utf8','-B','latex_import.py','--inspect',resolve(args[0])],{maxBuffer:16000000})
     if (args[2]) fs.writeFileSync(resolve(args[2]),json,{flag:'wx',mode:0o600})
     else process.stdout.write(json)
-  } else if (command === 'init' && !demo && (args.length===1||args.length===3&&args[1]==='--zh')) {
-    init(args[0],args[2])
+  } else if (command === 'init' && !demo && args.length) {
+    init(args[0],args.slice(1))
     console.log('Project ready. Run node cli.mjs start')
   } else if (['demo','stop','start','plugin','finish'].includes(command)) {
     if (command === 'demo') prepareDemo()
