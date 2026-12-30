@@ -55,6 +55,11 @@ try{
  execFileSync(process.execPath,['cli.mjs','init',join(root,'examples','reading.json')],{cwd:app,env})
  execFileSync(process.execPath,['cli.mjs','plugin'],{cwd:app,env})
  assert.equal(fs.realpathSync(read(app+'.papersync-plugin/.mcp.json').mcpServers.papersync.args[0]),fs.realpathSync(join(app,'server.mjs')))
+ const market=read(app+'.papersync-plugin/.agents/plugins/marketplace.json')
+ assert.equal(market.name,'papersync-local')
+ assert.equal(market.plugins[0].name,'papersync')
+ assert.equal(market.plugins[0].source.path,'./')
+ assert.deepEqual(fs.readdirSync(app+'.papersync-plugin').sort(),['.agents','.codex-plugin','.mcp.json'])
  const a=await boot(),b=await boot()
  const initial=await a(),zh=initial.text.split('\n'),base=await b.desk('get'),en=base.rows
  const selection=lang=>({lang,parts:[{id:7,row:6,start:3,end:7,text:(lang==='zh'?zh[6]:en[7]).slice(3,7)}]})

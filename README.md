@@ -14,6 +14,7 @@ PaperSync 是一款在本机运行的双语 LaTeX 论文编辑器。左侧显示
 
 | 想做什么 | 怎么操作 |
 | --- | --- |
+| 在 Codex 里打开 | [安装本机插件](#在-codex-侧边栏打开)后，点侧边栏的 **PaperSync**，也可以在当前对话的侧面板添加同名标签页。 |
 | 找到对应的英文 | 单击中文句子，左栏会高亮匹配的英文。两边共有的数字或编号可以定位到词。 |
 | 修改中文 | 在编译预览中单击文字直接输入，双击切到自适应编辑。保存中文草稿不会自动改动英文。 |
 | 修改英文 | 在左栏点「编辑英文」，保留 LaTeX 标记。提交选中的段落后，审核中文回译。 |
@@ -116,6 +117,33 @@ node cli.mjs start
 
 最新保存稿的中文编译预览在 `compiled/cn.pdf`。初始英文稿在 `template/main.pdf`。同步后，在本地 `paper.json` 找到 `englishJob`，对应的英文文件在 `submissions/<englishJob>/english/`。
 
+## 在 Codex 侧边栏打开
+
+在支持[应用入口](https://developers.openai.com/plugins/build/extensions#sidebar-apps)的桌面客户端里，可以直接打开双语对照。安装时需要支持 `codex plugin` 命令的 Codex CLI。请先安装上面的运行依赖，然后在项目根目录选择一组命令。
+
+**已经导入论文**
+
+```sh
+node cli.mjs plugin
+codex plugin marketplace add ./.papersync-plugin
+codex plugin add papersync@papersync-local
+```
+
+**只体验示例**
+
+```sh
+node cli.mjs plugin --demo
+codex plugin marketplace add ./.papersync-demo/.papersync-plugin
+codex plugin add papersync@papersync-demo
+```
+
+第一条命令只在本机生成配置，后两条命令在 Codex 中注册并安装插件。示例和正式项目使用同名服务，请只启用其中一个。配置里有本机路径，请勿分享。移动项目后请重新生成配置并更新安装。
+
+- **全屏阅读**　点左侧栏的 **PaperSync**。全局入口有自己的会话。
+- **边聊边改**　在目标对话的侧面板添加 **PaperSync** 标签页。两种入口默认都显示左侧英文、右侧中文。打开面板不会提交修改。
+
+如果看不到入口，请确认插件已启用，保存工作后完全退出并重新打开桌面端。发送任务前核对状态栏的会话尾号。若显示「本地编辑」或会话不符，仍可编辑和查看历史。需要投递到特定对话时，使用下面的会话链接。
+
 ## 连接当前 Codex 对话
 
 在要接收任务的 Codex 对话中打开项目目录，让它运行 `node cli.mjs start`。使用示例时让它运行 `node cli.mjs demo`。打开该对话返回的链接。请勿跨会话复用地址。
@@ -127,7 +155,7 @@ node cli.mjs start
 - **边读边审**　在「大纲与图表」里定位章节。打开图表，点「固定」再打开第二张。遇到编译错误时可以定位原文。部分格式问题支持在副本上「验证修正」，确认后才改稿。
 - **参考自己的文章**　在「更多操作 → 写作参考」导入节选，勾选后启用。仅选择你允许交给 Codex 的材料。
 
-完整双语审核要求运行环境提供 `CODEX_THREAD_ID`、可使用 [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue) 的程序和独立智能体。`node cli.mjs plugin` 可生成本机 Codex 插件描述文件，示例使用 `node cli.mjs plugin --demo`。该目录包含本机路径，移动项目后请重新生成。MCP 面板提供基础功能，完整工作流请用本机网页。
+完整双语审核要求运行环境提供 `CODEX_THREAD_ID`、可使用 [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue) 的程序和独立智能体。PaperSync 只向服务启动时绑定的会话投递。切换对话不会让已打开的面板自动改投其他会话。
 
 ## 常见问题
 

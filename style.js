@@ -1,5 +1,5 @@
 ;(() => {
-  if (embedded) return
+  if (embedded && !panelApi) return
   const menu = document.querySelector('.paperMenu')
   if (!menu) return
   const button = document.createElement('button')
@@ -98,8 +98,8 @@
       choices.forEach((_, i) => select.add(new Option(labels[i] + '节选', i)))
       select.hidden = false
       let previous = 0
-      select.onchange = () => {
-        if (excerpt.value !== choices[previous] && !confirm('更换片段会放弃本段的手动修改。继续吗？')) {
+      select.onchange = async () => {
+        if (excerpt.value !== choices[previous] && !await confirmAction('更换片段会放弃本段的手动修改。继续吗？')) {
           select.value = previous
           return
         }

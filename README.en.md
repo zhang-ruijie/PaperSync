@@ -10,6 +10,7 @@ For example, type “(Rewrite the entire abstract. Keep all reported figures and
 
 | Task | Where to start |
 | --- | --- |
+| Open inside Codex | [Install the local plugin](#open-from-the-codex-sidebar), then select **PaperSync** in the sidebar or add it as a tab beside your conversation. |
 | Read side by side | Open the comparison link, use the outline, locate matching sentences and pin figures or tables. |
 | Revise selected passages | Choose the changed paragraphs to submit. Keep the rest as drafts. Compare candidates in context, defer a change, or accept a batch. |
 | Check a problem | Jump to a compilation diagnostic and trial-compile a supported fix before accepting it. |
@@ -94,13 +95,40 @@ node cli.mjs start
 
 Use a fresh checkout for each project. Initialization refuses to replace existing work. Run `node cli.mjs stop` from the same session to stop the server. The original English PDF lives in `template/main.pdf`. Approved English editions live in `submissions/<englishJob>/english/main.pdf`. The latest successfully compiled Chinese preview for the saved text lives in `compiled/cn.pdf`.
 
+## Open from the Codex sidebar
+
+Use a desktop client with [app entrypoints](https://developers.openai.com/plugins/build/extensions#sidebar-apps) and a Codex CLI that supports `codex plugin`. After installing the prerequisites, run **one** of the following sets of commands from the project root.
+
+**For an imported manuscript**
+
+```sh
+node cli.mjs plugin
+codex plugin marketplace add ./.papersync-plugin
+codex plugin add papersync@papersync-local
+```
+
+**For the fictional example**
+
+```sh
+node cli.mjs plugin --demo
+codex plugin marketplace add ./.papersync-demo/.papersync-plugin
+codex plugin add papersync@papersync-demo
+```
+
+The first command prepares local configuration. The next two register the marketplace and install the plugin. Enable one at a time because both use the same server name. Keep the generated directory private. It contains local paths. Regenerate the configuration and update the installation after moving the project.
+
+- **Full screen** — Select **PaperSync** in the sidebar. The global entrypoint has its own conversation.
+- **Beside a conversation** — Add **PaperSync** as a tab in that conversation's side panel. Both entries open the English and Chinese pages side by side. Opening the panel never submits an edit.
+
+If the entry is missing, check that the plugin is enabled, save your work, then quit and reopen the desktop app. Check the session suffix in the status bar before sending a task. If it shows 本地编辑 (local editing) or a different session, you can still edit and view history. Use the session link below to target a particular conversation.
+
 ## Connect Codex
 
 Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs start` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound.
 
 Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_PDFLATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
 
-An optional `node cli.mjs plugin` command (or `plugin --demo`) writes a machine-specific Codex plugin descriptor for the local stdio MCP server. Keep this directory private. The MCP panel provides basic document access. Use the browser link for the complete editor and session queue.
+PaperSync sends tasks only to the session bound when the service started. Changing the focused conversation does not redirect an open panel's requests.
 
 ## Privacy and development
 

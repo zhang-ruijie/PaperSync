@@ -146,6 +146,10 @@ dialog textarea{border-color:var(--paper-line);border-radius:9px;outline-color:#
 #offerPreview{white-space:pre-wrap;line-height:1.75;overflow-wrap:anywhere}
 [data-extension]{margin:1.5em 0;white-space:pre-wrap;cursor:pointer} [data-extension]:hover{background:#f4f4f4}
 </style>
+<dialog id="confirmBox" aria-labelledby="confirmText" style="max-width:min(400px,85vw)">
+<p id="confirmText"></p><footer style="display:flex;gap:8px;justify-content:flex-end">
+<button id="confirmNo" autofocus>取消</button><button id="confirmYes">确认</button>
+</footer></dialog>
 <dialog id="sectionBox"><strong>增改章节</strong>
 <label>操作<select id="secKind"></select></label>
 <div id="secFields"><label>插入位置<select id="secAfter"></select></label>
@@ -199,11 +203,58 @@ function showHelp(){
  ])
 }
 function setBound(thread){
- const next=!!thread&&!embedded
+ const next=!!thread&&(!embedded||panelApi)
  if(next!==bound){bound=next;if(rev!==undefined)pendingText(get())}
+ if(rev===undefined)$('#online').textContent=next?'会话 '+thread.slice(-8):'本地编辑'
 }
-function rpc(method,params){return new Promise((ok,no)=>{waiting.set(++id,{ok,no});const key=id;parent.postMessage({jsonrpc:'2.0',id,method,params},'*');setTimeout(()=>{if(waiting.delete(key))no(Error('宿主未响应'))},150000)})}
-onmessage=e=>{if(!embedded||e.source!==parent)return;const d=e.data,w=waiting.get(d?.id);if(w){waiting.delete(d.id);d.error?w.no(Error(d.error.message)):w.ok(d.result)}else if(d?.method==='ui/notifications/tool-result'&&rev===undefined&&d.params.structuredContent)show(d.params.structuredContent)}
+const panelApi=false
+// Native browser prompts may be suppressed in a sandboxed app frame.
+async function confirmAction(message){
+ if(!embedded)return window.confirm(message)
+ const box=$('#confirmBox')
+ if(box.open)return false
+ const version=rev
+ $('#confirmText').textContent=message
+ box.returnValue=''
+ $('#confirmNo').onclick=()=>box.close('cancel')
+ $('#confirmYes').onclick=()=>box.close('ok')
+ await new Promise(resolve=>{
+  box.addEventListener('close',resolve,{once:true})
+  box.showModal()
+ })
+ if(box.returnValue!=='ok')return false
+ if(rev!==version){msg('稿件已更新，请重新核对');return false}
+ return true
+}
+function rpc(method,params){
+ return new Promise((ok,no)=>{
+  const key=++id
+  const timeout=setTimeout(()=>{waiting.delete(key);no(Error('宿主未响应'))},200000)
+  waiting.set(key,{ok,no,timeout})
+  parent.postMessage({jsonrpc:'2.0',id:key,method,params},'*')
+ })
+}
+onmessage=e=>{
+ if(!embedded||e.source!==parent||e.data?.jsonrpc!=='2.0'||e.data.method)return
+ const d=e.data,w=waiting.get(d.id)
+ if(!w)return
+ clearTimeout(w.timeout);waiting.delete(d.id)
+ d.error?w.no(Error(d.error.message)):w.ok(d.result)
+}
+async function panelCall(request){
+ let params={request},json=''
+ const decoder=new TextDecoder()
+ for(;;){
+  const result=await rpc('tools/call',{name:'paper_panel',arguments:params})
+  const data=result?.structuredContent
+  if(result?.isError||!data)throw Error(result?.content?.[0]?.text||'无法读取 PaperSync 面板')
+  if(Object.hasOwn(data,'value'))return data.value
+  if(typeof data.chunk!=='string')throw Error('预览数据不完整')
+  json+=decoder.decode(Uint8Array.from(atob(data.chunk),c=>c.charCodeAt(0)),{stream:!!data.cursor})
+  if(!data.cursor)return JSON.parse(json)
+  params={cursor:data.cursor}
+ }
+}
 // Session storage is tab-local. A second window must never clear the first
 // window's unsaved Chinese text, even when both use the same service URL.
 const recoveryKey='papersync:unsaved:'+location.pathname
@@ -239,6 +290,15 @@ function disconnected(){
  if(dirty)msg(localCopy?'中文草稿已暂存，重连后自动保存':'中文草稿仍在本页，请勿关闭')
 }
 async function call(a){
+ if(embedded&&panelApi){
+  const data=await panelCall(a)
+  if(data?.panelAssets){
+   Object.assign(originalAssets,data.panelAssets)
+   Object.assign(assets,originalAssets)
+   delete data.panelAssets
+  }
+  return data
+ }
  if(embedded){const r=await rpc('tools/call',{name:a.english?'english_preview':a.preview?'preview_paper':a.text!==undefined?'save_paper':'read_paper',arguments:a.english?{}:a});if(!r.structuredContent)throw Error(r.content?.[0]?.text||'无法读取');return r.structuredContent}
  let r
  try{
@@ -885,7 +945,7 @@ $('#batchOpen').onclick=async()=>{
  if(active)await finish()
  if(working||saving||active||blocked||dirty&&!await save(false))return msg('请先完成当前编辑')
  batchText=get();batchRev=rev
- taskSource=!embedded?await call({batch:true}):{}
+ taskSource=(!embedded||panelApi)?await call({batch:true}):{}
  ruleText.value=''
  hitsReady([]);bulk.showModal()
  if(taskSource.rev===rev){
@@ -1182,7 +1242,7 @@ $('#endReview').onclick=async()=>{
  const j=pendingJob
  if(!j||working||picking||dirty||saving||active)return msg('请先完成当前编辑')
  const running=['queued','running'].includes(j.phase)
- if(j.phase!=='failed'&&!confirm(running?'停止接收本次结果？Codex 对话可能继续运行，返回内容不会写入论文。':'结束本轮审核？未应用的选择将清除，已采用的修改和中文草稿都会保留。'))return
+ if(j.phase!=='failed'&&!await confirmAction(running?'停止接收本次结果？Codex 对话可能继续运行，返回内容不会写入论文。':'结束本轮审核？未应用的选择将清除，已采用的修改和中文草稿都会保留。'))return
  working=true;reviewEpoch++
  try{
   await call({reviewId:j.id,rev,phase:j.phase,pickRev:j.pickRev||0,endReview:true})
@@ -1197,7 +1257,7 @@ $('#commit').onclick=async()=>{
  if(!live||working||picking)return
  hidePop()
  if(dirty||saving||active||live.rev!==rev)return msg('请先保存并重新核对最新稿')
- if(Object.values(selection).includes('undo')&&!confirm('撤回标记的中文会恢复原文。继续吗？'))return
+ if(Object.values(selection).includes('undo')&&!await confirmAction('撤回标记的中文会恢复原文。继续吗？'))return
  working=true;updateMarks();msg('正在编译所选修改…')
  try{
  const choices=Object.fromEntries(Object.entries(selection).filter(([,value])=>value!=='wait'))
@@ -1226,7 +1286,7 @@ async function submitDraft(){
  if(picking)return msg('请等待审核选择同步完成')
  if(get()===baseline)return status('中英文已同步，没有待提交的中文改动')
  const replace=pendingJob?.rev===rev&&pendingJob.phase==='ready'?{id:pendingJob.id,rev,pickRev:pendingJob.pickRev||0}:null
- if(replace&&!confirm('重新提交会替换未采用的候选建议。待改中文仍会保留，是否继续？'))return
+ if(replace&&!await confirmAction('重新提交会替换未采用的候选建议。待改中文仍会保留，是否继续？'))return
  const p=await call({plan:true,rev})
  const style=await call({style:{action:'status'}})
  review('确认提交中文 v'+rev+' · '+p.changes.length+' 处修改',[...(style.note?[style.note]:[]),'绑定会话 '+p.thread+'。提交后自动加入该会话的消息队列。会话忙时需等待当前任务结束。','Codex 根据中文修改与批注修订英文，再从英文回译中文。自动同步会采用首选。若提交后又编辑了中文，或中英文无法可靠对齐，结果会先交给你审核。先审核可逐项选版。',...p.changes.map(c=>'原文　'+c.before+'\n修改　'+c.after)],'提交并自动同步双语',async()=>{
@@ -1280,7 +1340,7 @@ function twice(e,h){
  return false
 }
 let queued=null
-const field=$('#line'),who=crypto.randomUUID()
+const field=$('#line'),who=crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 function hit(e){
  const img=e.target
  if(img.tagName!=='IMG'||!cache)return
@@ -1342,7 +1402,7 @@ function replaceDoc(d){
 function status(s){
  msg(s+' · v'+rev)
  const line=$('#online')
- if(!embedded&&line)line.textContent=line.textContent.replace(/ · v\d+$/,' · v'+rev)
+ if(line)line.textContent=line.textContent.replace(/ · v\d+$/,' · v'+rev)
 }
 function protect(on){
  for(const b of document.querySelectorAll('header button,header select'))b.disabled=on
@@ -1458,7 +1518,7 @@ function conflict(d){
  mine.value=single?l[diff]:local;other.value=single?r[diff]:remote.text
  $('#conflictScope').textContent=single?'该段有两份修改，可在下方编辑合并结果。':'两份文稿存在重叠修改，请核对全文后再保存。'
  const resolve=async use=>{
- if(use&&!confirm('采用另一窗口的版本，放弃本窗口未保存的文字？'))return
+ if(use&&!await confirmAction('采用另一窗口的版本，放弃本窗口未保存的文字？'))return
  if(!use&&single)l[diff]=mine.value
  const text=use?remote.text:single?l.join('\n'):mine.value
  if(!text.trim())return
@@ -1507,7 +1567,6 @@ async function saveDraft(submit){
  if(dirty){changed();return false}
  forgetDraft()
  status(submit?'已确认，待审阅':d.text!==text?'已合并其他窗口修改':'已自动保存')
- if(submit&&embedded)await rpc('ui/message',{role:'user',content:[{type:'text',text:'读取 PaperSync 第 '+rev+' 版，审阅括号意见并提出英文修改建议，不写回原稿。'}]})
  if(!active&&mode==='cn')refresh()
  return true
  }catch(e){
@@ -1542,7 +1601,7 @@ $('#figYes').onclick=async()=>{
  }catch(e){fd.querySelector('p').textContent=e.message;msg(e.message)}
 }
 async function watch(){
- if(working||picking||embedded||checking||rev===undefined||blocked||switching)return
+ if(working||picking||(embedded&&(!panelApi||document.hidden||$('#confirmBox').open))||checking||rev===undefined||blocked||switching)return
  checking=true
  try{
  const asked=rev,epoch=reviewEpoch
@@ -1581,7 +1640,7 @@ async function watch(){
  }
  }catch(e){if(!e.disconnected)$('#online').textContent=e.message}finally{checking=false}
 }
-setInterval(watch,1400);window.addEventListener('focus',watch)
+setInterval(watch,embedded?4000:1400);window.addEventListener('focus',watch)
 $('#history').onclick=async()=>{
  if(saving||blocked||active||dirty&&!await save(false))return
  const d=await call({history:true}),dlg=$('#versions'),select=$('#version')
@@ -1597,7 +1656,7 @@ $('#history').onclick=async()=>{
  $('#recover').disabled=val===rev
  }
  $('#recover').onclick=async()=>{
- if(!target||!confirm('将所选版本恢复为新版本？当前稿会保留在历史中。'))return
+ if(!target||!await confirmAction('将所选版本恢复为新版本？当前稿会保留在历史中。'))return
  try{
  await writeDocument(dlg,{restore:target.rev,rev:d.rev},'已从 Git 恢复双语版本')
  }catch(e){$('#when').textContent=e.message;if(!dlg.open)msg(e.message)}
@@ -1605,7 +1664,7 @@ $('#history').onclick=async()=>{
  $('#back').onclick=()=>dlg.close()
  dlg.showModal();await select.onchange()
 }
-if(embedded){$('#history').hidden=true;$('#sectionOpen').hidden=true}
+if(embedded&&!panelApi){$('#history').hidden=true;$('#sectionOpen').hidden=true}
 const secBox=$('#sectionBox'),kind=$('#secKind'),offerBox=$('#offerBox'),listOffers=$('#offerList')
 kind.onchange=()=>$('#secFields').hidden=!!kind.value
 function openSection(id=''){
@@ -1666,7 +1725,7 @@ $('#offerInline').onclick=async()=>{
 $('#offerAccept').onclick=async()=>{
  if(dirty||saving||active||blocked)return offerText.textContent='请先保存并核对中文稿'
  if(pendingJob?.phase==='ready')return offerText.textContent='请先处理当前文字修订'
- if(inbox.length>1&&!confirm('采用后其他待审建议将基于旧版而失效。继续吗？'))return
+ if(inbox.length>1&&!await confirmAction('采用后其他待审建议将基于旧版而失效。继续吗？'))return
  $('#offerAccept').disabled=true
  try{await writeDocument(offerBox,{bridge:listOffers.value,rev,accept:true},'已采用双语稿')}
  catch(e){offerText.textContent=e.message;if(!offerBox.open)msg(e.message)}
@@ -1674,12 +1733,12 @@ $('#offerAccept').onclick=async()=>{
 }
 
 if(!embedded)window.addEventListener('online',watch)
-async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.4.0'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
+async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.4.1'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
 const d=await call({})
 setBound(d.thread)
 if(rev===undefined){show(d);restoreDraft(d)}
 if(blocked)return
-if(location.hash==='#compare')retryMode={next:'cn',both:true,serial}
+if(embedded||location.hash==='#compare')retryMode={next:'cn',both:true,serial}
 if(retryDraft&&!await save(false))return
 await updateEnglish({...d,rev})
 if(retryMode)await change('cn',true)

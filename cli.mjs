@@ -19,7 +19,7 @@ const usage = `PaperSync ${version}
   node cli.mjs init <main.tex> [--zh translations.json|.txt|.tex] [--engine xelatex|pdflatex]
   node cli.mjs start               Start the imported project
   node cli.mjs stop [--demo]       Stop this session's local server
-  node cli.mjs plugin [--demo]     Generate a local Codex plugin descriptor
+  node cli.mjs plugin [--demo]     Prepare the local Codex sidebar plugin
   node cli.mjs finish <job-id>     Validate a reviewed bridge submission`
 
 function run(file, argv, options = {}) {
@@ -79,11 +79,22 @@ function prepareDemo() {
 
 function plugin() {
   const target = join(cwd,'.papersync-plugin')
+  const name = demo ? 'papersync-demo' : 'papersync-local'
   const write = (file, value) => fs.writeFileSync(join(target,file),JSON.stringify(value,null,2)+'\n',{mode:0o600})
   fs.mkdirSync(join(target,'.codex-plugin'),{recursive:true,mode:0o700})
+  fs.mkdirSync(join(target,'.agents','plugins'),{recursive:true,mode:0o700})
   write('.codex-plugin/plugin.json',{name:'papersync',version,description:'Bilingual writing and review',mcpServers:'./.mcp.json'})
   write('.mcp.json',{mcpServers:{papersync:{command:process.execPath,args:[join(cwd,'server.mjs')],env:{PAPERSYNC_PYTHON:python}}}})
+  // Limit the install source to this generated directory. Manuscripts,
+  // preview images and local history stay outside the Codex plugin cache.
+  write('.agents/plugins/marketplace.json',{name,plugins:[{
+    name:'papersync',source:{source:'local',path:'./'},
+    policy:{installation:'AVAILABLE',authentication:'ON_INSTALL'},category:'Productivity'
+  }]})
   console.log('Local plugin directory (machine-specific, keep private): '+target)
+  console.log('To install from the project root, run:')
+  console.log('codex plugin marketplace add '+(demo?'./.papersync-demo/':'./')+'.papersync-plugin')
+  console.log('codex plugin add papersync@'+name)
 }
 
 try {
@@ -96,7 +107,7 @@ try {
     init(args[0],args.slice(1))
     console.log('Project ready. Run node cli.mjs start')
   } else if (['demo','stop','start','plugin','finish'].includes(command)) {
-    if (command === 'demo') prepareDemo()
+    if (command === 'demo' || (command === 'plugin' && demo)) prepareDemo()
     if (!ready() && command !== 'stop') throw Error('No project here. Run node cli.mjs demo or node cli.mjs init <input.json>.')
     if (command === 'plugin') plugin()
     else if (command === 'finish') {

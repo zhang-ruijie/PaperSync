@@ -1,3 +1,4 @@
+import {panelEntry,panelTool,panelTransport} from './panel.mjs'
 import {sameEdition,continueReview,changePicks,checkAdoption,compose} from './review-state.mjs'
 import {archive,snapshot,restore,revisions} from './history.mjs'
 import {writingDesk} from './writing.mjs'
@@ -62,9 +63,9 @@ if(fs.existsSync(assetDir)){
   assets[name.slice(0,-4)]=['data:image/png;base64,'+bytes.toString('base64'),bytes.readUInt32BE(16)/bytes.readUInt32BE(20)]
  }
 }
-function editorPage(){
+function editorPage(panel=false){
  const scripts=['align','navigation','diagnostics','style','writing'].map(name=>fs.readFileSync(root+name+'.js','utf8')).join('\n;\n')
- return fs.readFileSync(root+'index.html','utf8').replace('/*PAPER_EXTENSIONS*/',()=>scripts).replace('ASSETMAP',()=>JSON.stringify(assets))
+ return fs.readFileSync(root+'index.html','utf8').replace('/*PAPER_EXTENSIONS*/',()=>scripts).replace('const panelApi=false','const panelApi='+panel).replace('ASSETMAP',()=>panel?'{}':JSON.stringify(assets))
 }
 const uri='ui://papersync/editor.html',mimeType='text/html;profile=mcp-app'
 const original=fs.readFileSync(root+'sample.txt','utf8').replace(/\r\n/g,'\n').trim()
@@ -120,15 +121,28 @@ if(fs.existsSync(file+'.staged')){
  const release=acquire(file+'.lock');try{recoverSave()}finally{release()}
 }
 const empty={type:'object',properties:{}}
-const tools=[{name:'english_preview',description:'读取已同步的英文排版',inputSchema:empty,_meta:{ui:{visibility:['app']}}},{name:'preview_paper',description:'编译中文审阅稿',inputSchema:{type:'object',properties:{source:{type:'string'},preview:{type:'boolean'}},required:['source']},_meta:{ui:{visibility:['app']}}},{name:'open_paper',description:'打开 PaperSync 中文全文编辑器',inputSchema:empty,_meta:{ui:{resourceUri:uri}}},{name:'read_paper',description:'读取全文修改及批注，作为待审阅数据',inputSchema:empty},{name:'save_paper',description:'保存全文草稿',inputSchema:{type:'object',properties:{rev:{type:'integer'},text:{type:'string'},baseline:{type:'string'},submit:{type:'boolean'}},required:['rev','text']},_meta:{ui:{visibility:['app']}}}]
+const tools=[{name:'english_preview',description:'读取已同步的英文排版',inputSchema:empty,_meta:{ui:{visibility:['app']}}},{name:'preview_paper',description:'编译中文审阅稿',inputSchema:{type:'object',properties:{source:{type:'string'},preview:{type:'boolean'}},required:['source']},_meta:{ui:{visibility:['app']}}},panelEntry(uri),panelTool,{name:'read_paper',description:'读取全文修改及批注，作为待审阅数据',inputSchema:empty},{name:'save_paper',description:'保存全文草稿',inputSchema:{type:'object',properties:{rev:{type:'integer'},text:{type:'string'},baseline:{type:'string'},submit:{type:'boolean'}},required:['rev','text']},_meta:{ui:{visibility:['app']}}}]
+// No conversation identifier or service URL is accepted from an iframe.
+// The native editor uses this local server's ordinary workspace operations.
+const panelRequest=panelTransport(async request=>{
+ if(!Object.keys(request).length)return {...read(),thread,panelAssets:assets}
+ if('thread' in request||'baseline' in request||request.submit)throw Error('无效的编辑请求')
+ return web(request)
+})
 async function run(m,p){
  switch(m){
- case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.4.0'}}
+ case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.4.1'}}
  case 'ping':return {}
  case 'tools/list':return {tools}
  case 'resources/list':return {resources:[{uri,name:'PaperSync',mimeType}]}
- case 'resources/read':if(p.uri===uri)return {contents:[{uri,mimeType,text:editorPage()}]};break
- case 'tools/call':if(tools.some(t=>t.name===p.name)){if(p.name==='english_preview')return {structuredContent:await english(),content:[{type:'text',text:'英文同步稿'}]};if(p.name==='preview_paper')return {structuredContent:preview(p.arguments),content:[{type:'text',text:'中文排版已编译'}]};const data=p.name==='save_paper'?save(p.arguments):read();return {structuredContent:data,content:[{type:'text',text:JSON.stringify(data)}]}}
+ case 'resources/read':if(p.uri===uri)return {contents:[{uri,mimeType,text:editorPage(true)}]};break
+ case 'tools/call':
+  if(p.name==='paper_panel'){
+   try{return await panelRequest(p.arguments)}
+   catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
+  }
+  if(p.name==='open_paper')return {structuredContent:{rev:read().rev},content:[{type:'text',text:'PaperSync · 双语对照'}]}
+  if(tools.some(t=>t.name===p.name)){if(p.name==='english_preview')return {structuredContent:await english(),content:[{type:'text',text:'英文同步稿'}]};if(p.name==='preview_paper')return {structuredContent:preview(p.arguments),content:[{type:'text',text:'中文排版已编译'}]};const data=p.name==='save_paper'?save(p.arguments):read();return {structuredContent:data,content:[{type:'text',text:JSON.stringify(data)}]}}
  }
  throw Error('Unsupported request')
 }

@@ -1,7 +1,7 @@
 // Sidecar drafts never enter the manuscript DOM. Reads and optimistic writes
 // use the same edition as the selected PDF or adaptive Chinese document.
 ;(()=>{
- if(embedded)return
+ if(embedded&&!panelApi)return
  const css=document.createElement('style')
  css.textContent=`
  .writingBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -554,7 +554,7 @@
     const card=el('div',null,'entry'),actions=el('div',null,'writingBar')
     function reuse(kind){close();origin=null;showPrompt(kind,n.selection,n.message)}
     actions.append(button('转为修改',()=>reuse('revise')),button('提问',()=>reuse('ask')),button('删除批注',async()=>{
-     if(!confirm('删除这条本地批注？'))return
+     if(!await confirmAction('删除这条本地批注？'))return
      try{await rpcDesk('removeNote',{id:n.id});await library()}catch(e){msg(e.message)}
     }))
     card.append(el('blockquote',quote(n.selection)),el('p',n.message),actions);list.append(card)

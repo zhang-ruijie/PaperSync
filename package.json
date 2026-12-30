@@ -1,6 +1,6 @@
 {
   "name": "papersync",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A local bilingual LaTeX editor for reviewing Chinese and English papers with Codex.",
   "private": true,
   "license": "MIT",
