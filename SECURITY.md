@@ -1,0 +1,12 @@
+# Data handling and security
+
+PaperSync is for one trusted user on a local computer. Run it in a private directory with appropriate OS permissions. Only open trusted input documents and workspaces. Keep your system, TeX distribution, Python and PDF libraries up to date.
+
+- The web server listens on IPv4 loopback. The private path in its URL grants local access. Do not forward the port, post the URL, or publish screenshots showing it.
+- Ordinary local edits do not initiate model requests. When you send a question, the selected excerpt and question go to the bound Codex session. Revision tasks can use the full paper as context even when the allowed changes cover only selected paragraphs. Enabled style preferences and selected excerpts are included in new revision requests. Review these inputs before sending.
+- The agent protocol checks consistency of the request, proposed text, review and generated artifacts. Hashes do not authenticate a reviewer or guarantee factual accuracy. Review important changes yourself.
+- Generated TeX runs with shell escape disabled. TeX and PDF parsing still process local input. Keep untrusted projects away from private data.
+- The private manuscript archive in `.papersync-history.git/` is separate from the source repository. Drafts, local answers, samples, submissions, previews and archive snapshots can contain sensitive text. Restoring a paper creates a new version. Earlier versions and local notes remain on disk. Local storage is not encrypted by PaperSync.
+- Avoid commands that delete ignored files, including `git clean -x`. Back up your private project separately before moving it. For distribution, use a reviewed source commit and `git archive`. Never send a zipped working directory.
+
+Use GitHub private vulnerability reporting if enabled. Otherwise contact the maintainer privately for sensitive details. Please use fictional input for public bug reports.

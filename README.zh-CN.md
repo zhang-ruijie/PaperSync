@@ -1,0 +1,69 @@
+# PaperSync 使用指南
+
+[English](README.md) · [双语示例](examples/reading.json) · [审核协议](REVISION.md)
+
+在同一页看英文原稿与中文译稿。中文预览里，单击文字就能编辑，双击切到自适应正文，拖选后可以提问、批注或要求改写。英文编辑区按段落展示生成的 LaTeX 源文。你可以只同步勾选的几段，其余修改留在草稿。
+
+## 安装和体验
+
+需要 Node.js 22 或更新版、Python 3.10 或更新版、Git 2.28 或更新版、tar，以及包含 XeLaTeX、ctex、xeCJK、Fandol、geometry 和 graphicx 的 TeX 环境。可安装完整 TeX Live，Mac 也可用 MacTeX。安装后重新打开终端，进入解压后的项目目录。
+
+**Windows PowerShell**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+node cli.mjs doctor
+node cli.mjs demo
+```
+
+**macOS 和 Linux**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+node cli.mjs doctor
+node cli.mjs demo
+```
+
+打开命令打印的本机链接。示例保存在 `.papersync-demo/`，与正式项目隔离。用 `node cli.mjs stop --demo` 停止服务，下次运行 `node cli.mjs demo` 可以继续。请用 [自动测试页面](https://github.com/zhang-ruijie/PaperSync/actions) 查看各系统的实际验证结果。
+
+## 换成自己的稿件
+
+把[示例文件](examples/reading.json)复制到项目外，保存为 UTF-8 编码的 `manuscript.json`，按中英文对应关系填写。公开版使用通用双栏模板。输入需要已配对的双语纯文本，现阶段无法直接导入任意期刊的 LaTeX 工程、参考文献库或 PDF 原稿。
+
+| 项目 | 规则 |
+| --- | --- |
+| 文首 | 按顺序填写 `title`、`author`、`abstract`。`keywords` 可省略。 |
+| 正文 | 从 `section` 开始，支持 1 至 99 个主节。`subsection` 是小节，`paragraph` 是段落。 |
+| 双语文字 | 每项都含 `en` 和 `zh`，用单行纯文本填写。标题不需要人工编号。 |
+| 图或表 | 用 `figure` 或 `table`，在双语题注之外加 `file`，值为 JSON 同目录的单页 PDF 文件名，例如 `plot.pdf`。 |
+
+```sh
+node cli.mjs init ../manuscript.json
+node cli.mjs start
+```
+
+每个代码目录可以承载一篇论文和一个独立示例。初始化会拒绝覆盖已有稿件。换稿时请新建一份源码目录。在原会话执行 `node cli.mjs stop` 即可停止正式项目服务。
+
+最新保存稿的中文编译预览在 `compiled/cn.pdf`。初始英文稿在 `template/main.pdf`。同步后，在本地 `paper.json` 找到 `englishJob`，对应的英文文件在 `submissions/<englishJob>/english/`。
+
+## 连接当前 Codex 对话
+
+在要接收任务的 Codex 对话中打开项目目录，让它运行 `node cli.mjs start`。使用示例时让它运行 `node cli.mjs demo`。打开该对话返回的链接。请勿跨会话复用地址。
+
+- **只在本机写作**　无会话也可编辑、预览、保存和查看历史。`doctor` 将可选的 Codex 检查标为 `SKIP` 时仍可本地使用。
+- **提出修改要求**　可以把要求写在中文段落的括号里，再点「提交给 Codex」。勾选需要同步的段落，选「生成后先审核」即可在原文核对候选。选「提交并自动同步双语」会尝试采用首选。存在冲突或无法可靠对齐时会转入审核。
+- **只记批注**　拖选后点「批注」，不会写入正文。「更多操作 → 批注与问答」里可以把它转为修改请求。选「提问」只请求回答。
+- **改英文**　点左栏「编辑英文」，保留 LaTeX 标记并修改正文。点「提交英文」勾选要回译的段落。英文必须与草稿一致，中文回译经确认后才采用。同段有两种语言的未处理编辑时，先解决冲突。
+- **边读边审**　在「大纲与图表」里定位章节。打开图表，点「固定」再打开第二张。遇到编译错误时可以定位原文。部分格式问题支持在副本上「验证修正」，确认后才改稿。
+- **参考自己的文章**　在「更多操作 → 写作参考」导入节选，勾选后启用。仅选择你允许交给 Codex 的材料。
+
+完整双语审核要求运行环境提供 `CODEX_THREAD_ID`、可使用 [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue) 的程序和独立智能体。`node cli.mjs plugin` 可生成本机 Codex 插件描述文件，示例使用 `node cli.mjs plugin --demo`。该目录包含本机路径，移动项目后请重新生成。MCP 面板提供基础功能，完整工作流请用本机网页。
+
+## 常见问题
+
+- **找不到工具**　可设置 `PAPERSYNC_PYTHON`、`PAPERSYNC_XELATEX`、`PAPERSYNC_GIT`、`PAPERSYNC_TAR`、`PAPERSYNC_CODEX` 指向相应的可执行文件。Windows 请使用原生 `.exe` 文件。路径中不要附加参数。
+- **预览失败**　从终端确认 `xelatex --version` 可用，再检查 ctex、Fandol 和 xeCJK 是否安装完整。`doctor` 检查可执行文件，示例编译才会实际加载字体和宏包。
+- **连接被拒绝**　从原对话重新执行启动命令，使用本次输出的链接。请保留尚未保存的标签页。
+- **分享或备份**　阅读[数据说明](SECURITY.md)。请勿分享本地链接、未脱敏日志、会话信息或整个工作目录。

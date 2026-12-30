@@ -1,0 +1,17 @@
+{
+  "name": "papersync",
+  "version": "0.3.0",
+  "description": "A local bilingual LaTeX editor for reviewing Chinese and English papers with Codex.",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "repository": "github:zhang-ruijie/PaperSync",
+  "scripts": {
+    "doctor": "node cli.mjs doctor",
+    "demo": "node cli.mjs demo",
+    "start": "node cli.mjs start",
+    "stop": "node cli.mjs stop",
+    "test": "node tests/run.mjs",
+    "test:full": "node tests/run.mjs --full"
+  }
+}

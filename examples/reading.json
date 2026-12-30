@@ -1,0 +1,56 @@
+[
+  {
+    "kind": "title",
+    "en": "Finding a Passage Again in a Bilingual Reading Room",
+    "zh": "在双语阅览室中找回读过的段落"
+  },
+  {
+    "kind": "author",
+    "en": "PaperSync Example",
+    "zh": "双语示例稿"
+  },
+  {
+    "kind": "abstract",
+    "en": "A reader leaves a bookmark in a book and opens a translation on a different page. We describe how to pair passages across the two editions using a short quotation and the surrounding headings. A fictional reading room illustrates what happens when a passage is split, repeated, or removed.",
+    "zh": "读者在一本书里夹好书签，翻开译本时，却发现同一段话落在了另一页。本文介绍如何借助一小段引文和附近的标题，在两个版本之间配对段落。我们用一个虚构的阅览室说明，当段落被拆分、重复或删除时，读者会遇到什么问题。"
+  },
+  {
+    "kind": "keywords",
+    "en": "bilingual reading, bookmarks, translation",
+    "zh": "双语阅读，书签，翻译"
+  },
+  {"kind":"section","en":"Introduction","zh":"引言"},
+  {
+    "kind": "paragraph",
+    "en": "Consider a reader who underlines a description of the first snowfall. The English edition devotes one sentence to the sound of snow falling on a roof. The translation separates the sound from the image of the roof.",
+    "zh": "设想一位读者在初雪的描写下画了线。英文版用一句话写雪落在屋顶的声音。译本却把声音和屋顶的画面分开来写。"
+  },
+  {
+    "kind":"paragraph",
+    "en":"Page numbers alone cannot recover the passage. A change in type size moves nearby paragraphs, while a translator may put a note between the two sentences.",
+    "zh":"仅凭页码无法找回这段话。字号变化会让附近的段落移动，译者还可能在两句话之间插入注释。"
+  },
+  {"kind":"section","en":"A pair of bookmarks","zh":"一对书签"},
+  {
+    "kind":"paragraph",
+    "en":"Each bookmark records the chapter heading, a short quotation, and the nearest paragraph break. The librarian files both bookmarks under one entry. A reader can use either bookmark to find its partner.",
+    "zh":"每张书签都记下章标题、一小段引文和最近的分段位置。管理员把两张书签归入同一条记录。读者拿到其中任何一张，都能找到另一张。"
+  },
+  {
+    "kind":"paragraph",
+    "en":"If the passage crosses a page boundary, the second bookmark spans both pages. The reader sees enough context to decide whether the two passages describe the same moment.",
+    "zh":"如果引文跨页，第二张书签便覆盖两页。读者可以结合上下文，判断两处描写是否对应同一时刻。"
+  },
+  {"kind":"subsection","en":"Repeated descriptions","zh":"重复的描写"},
+  {
+    "kind":"paragraph",
+    "en":"The sound of snow returns at the end of the story. Two equally plausible matches should stay visible until the reader chooses one.",
+    "zh":"故事末尾再次写到落雪的声音。当两个位置看起来同样合理时，系统应保留两个选项，直到读者作出选择。"
+  },
+  {"kind":"section","en":"Limitations","zh":"局限"},
+  {
+    "kind":"paragraph",
+    "en":"This example illustrates an editorial decision. It does not measure reading speed or translation quality. If an edition omits the whole passage, the librarian leaves the second bookmark blank.",
+    "zh":"这个例子展示了一种编辑决策。它没有测量阅读速度或翻译质量。如果一个版本删去了整段文字，管理员便会把第二张书签留空。"
+  }
+]

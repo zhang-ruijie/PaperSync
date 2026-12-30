@@ -1,0 +1,101 @@
+// Cross-platform launcher. A demo has its own manuscript, snapshots and URL.
+import fs from 'node:fs'
+import {join, resolve} from 'node:path'
+import {spawnSync, execFileSync} from 'node:child_process'
+import {root, python, runtimeEnv, git, tar, codex} from './runtime.mjs'
+
+const args = process.argv.slice(2)
+const command = args.shift() || 'help'
+const demo = command === 'demo' || args[0] === '--demo'
+const cwd = demo ? join(root, '.papersync-demo') : root
+const env = {...runtimeEnv(), PAPERSYNC_PYTHON: python}
+const version = JSON.parse(fs.readFileSync(join(root, 'package.json'))).version
+const ready = () => ['sample.txt', 'template/main.tex', 'template/mapping.json', 'template/main.pdf'].every(f => fs.existsSync(join(cwd, f)))
+const usage = `PaperSync ${version}
+  node cli.mjs doctor              Check local tools
+  node cli.mjs demo                Start or resume the isolated example
+  node cli.mjs init <input.json>   Import paired text in a fresh checkout
+  node cli.mjs start               Start the imported project
+  node cli.mjs stop [--demo]       Stop this session's local server
+  node cli.mjs plugin [--demo]     Generate a local Codex plugin descriptor
+  node cli.mjs finish <job-id>     Validate a reviewed bridge submission`
+
+function run(file, argv, options = {}) {
+  return execFileSync(file, argv, {cwd, env, windowsHide:true, encoding:'utf8', ...options})
+}
+function doctor() {
+  let missing = false
+  function check(name, file, argv, required = true) {
+    const res = spawnSync(file, argv, {env, encoding:'utf8', windowsHide:true, timeout:15000})
+    if (res.status === 0) {
+      console.log('OK   ' + name + ' · ' + res.stdout.split(/\r?\n/)[0].slice(0,100))
+    } else {
+      console.log((required ? 'FAIL ' : 'SKIP ') + name + ' · ' + (res.error?.message || res.stderr?.trim().split('\n').at(-1) || file))
+      if (required) missing = true
+    }
+  }
+  check('Node.js', process.execPath, ['-e',"console.log(process.version);process.exit(+process.versions.node.split('.')[0] < 22 ? 1 : 0)"])
+  check('Python 3.10+', python, ['-c', 'import sys; print(sys.version.split()[0]); assert sys.version_info >= (3,10)'])
+  check('PDF libraries', python, ['-c', 'import pypdfium2,PIL;print("pypdfium2 + Pillow")'])
+  check('XeLaTeX', env.PAPERSYNC_XELATEX || 'xelatex', ['--version'])
+  check('Git', git, ['--version'])
+  check('tar', tar, ['--version'])
+  check('Codex queue (optional)', codex, ['queue','--help'], false)
+  if (missing) {
+    process.exitCode = 1
+    console.error('See README.md for installation and executable overrides.')
+  }
+}
+
+function init(input) {
+  if (ready()) throw Error('This checkout already has a project. Use a fresh checkout for another paper.')
+  run(python, ['-X','utf8','-B','project.py','--init',resolve(input)], {stdio:'inherit'})
+}
+function prepareDemo() {
+  if (fs.existsSync(cwd) && fs.lstatSync(cwd).isSymbolicLink()) throw Error('Unsafe demo directory')
+  fs.mkdirSync(cwd, {recursive:true,mode:0o700})
+  // Copy only program files. Never seed a demo with a real document or task.
+  for (const name of fs.readdirSync(root)) {
+    if (!/^[a-z_][\w-]*\.(?:py|mjs|js)$/.test(name) && !['index.html','REVISION.md','package.json','LICENSE'].includes(name)) continue
+    const file = join(cwd, name)
+    if (fs.lstatSync(file, {throwIfNoEntry:false})?.isSymbolicLink()) throw Error('Unsafe demo file')
+    fs.copyFileSync(join(root, name), file)
+  }
+  if (!ready()) init(join(root, 'examples','reading.json'))
+}
+
+function plugin() {
+  const target = join(cwd,'.papersync-plugin')
+  const write = (file, value) => fs.writeFileSync(join(target,file),JSON.stringify(value,null,2)+'\n',{mode:0o600})
+  fs.mkdirSync(join(target,'.codex-plugin'),{recursive:true,mode:0o700})
+  write('.codex-plugin/plugin.json',{name:'papersync',version,description:'Bilingual writing and review',mcpServers:'./.mcp.json'})
+  write('.mcp.json',{mcpServers:{papersync:{command:process.execPath,args:[join(cwd,'server.mjs')],env:{PAPERSYNC_PYTHON:python}}}})
+  console.log('Local plugin directory (machine-specific, keep private): '+target)
+}
+
+try {
+  if (command === 'doctor') doctor()
+  else if (command === 'init' && args.length === 1 && !demo) {
+    init(args[0])
+    console.log('Project ready. Run node cli.mjs start')
+  } else if (['demo','stop','start','plugin','finish'].includes(command)) {
+    if (command === 'demo') prepareDemo()
+    if (!ready() && command !== 'stop') throw Error('No project here. Run node cli.mjs demo or node cli.mjs init <input.json>.')
+    if (command === 'plugin') plugin()
+    else if (command === 'finish') {
+      const id = args[demo ? 1 : 0]
+      if (!id) throw Error('Expected a job ID')
+      run(python, ['-X','utf8','-B','bridge.py','finish',id], {stdio:'inherit'})
+    } else {
+      const stop = command === 'stop'
+      const result = run(process.execPath, ['server.mjs','--web',...(stop?['--stop']:[])],{timeout:45000}).trim()
+      console.log(stop ? result : result + '#compare')
+    }
+  } else {
+    console.log(usage)
+    if (command !== 'help' && command !== '--help') process.exitCode = 2
+  }
+} catch (error) {
+  console.error(error.stderr?.trim() || error.message)
+  process.exitCode = 1
+}

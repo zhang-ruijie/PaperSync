@@ -1,0 +1,26 @@
+# Source allowlist. Manuscripts, PDFs, workspaces and settings stay local.
+*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/.github/workflows/
+!/.github/workflows/test.yml
+!/tests/
+!/tests/*.py
+!/tests/*.mjs
+!/tests/*.cjs
+!/examples/
+!/examples/reading.json
+!/package.json
+!/requirements.txt
+!/requirements-test.txt
+!/LICENSE
+!/README.md
+!/README.zh-CN.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/REVISION.md
+!/index.html
+!/*.js
+!/*.mjs
+!/*.py

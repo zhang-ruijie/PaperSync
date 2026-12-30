@@ -1,0 +1,76 @@
+# PaperSync
+
+**Read a paper in Chinese, revise it in either language, and review the English and Chinese changes together.**
+
+[中文安装与使用](README.zh-CN.md) · [Example manuscript](examples/reading.json) · [Review protocol](REVISION.md) · [MIT](LICENSE)
+
+PaperSync is a local editor with a Chinese interface. It compiles two real PDFs with XeLaTeX. On the Chinese page, click to edit a line, double-click to enter the flowing editor, or drag over text to leave a note. Use the English editor to change a paired source paragraph and request a Chinese translation that preserves your English wording.
+
+| Task | Where to start |
+| --- | --- |
+| Read side by side | Open the comparison link, use the outline, jump between paired paragraphs and pin figures or tables. |
+| Revise selected passages | Choose the changed paragraphs to submit. Keep the rest as drafts. Compare candidates in context, defer a change, or accept a batch. |
+| Check a problem | Jump to a compilation diagnostic and trial-compile a supported fix before accepting it. |
+| Review with Codex | Ask a question, send an edit to the current session or add a section. The revision protocol separates intent, writing and independent review. |
+| Recover work | Use local Git snapshots, shared review choices and conflict detection across windows. |
+
+## Start with the example
+
+Install Node.js 22+, Git 2.28+, tar, Python 3.10+ and a TeX distribution with XeLaTeX, ctex, xeCJK, Fandol, geometry and graphicx. A full TeX Live or MacTeX installation includes the required packages. Put the executables on PATH. The Node application uses built-in modules. Run these commands in the extracted repository.
+
+**Windows PowerShell**
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+node cli.mjs doctor
+node cli.mjs demo
+```
+
+**macOS and Linux**
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+node cli.mjs doctor
+node cli.mjs demo
+```
+
+Open the printed local URL. The fictional example lives in `.papersync-demo/` and keeps its own drafts and history. Use `node cli.mjs stop --demo` to stop its server. Run `demo` again to resume. The desktop and web workflows target macOS, Windows and Linux. See the [test matrix](https://github.com/zhang-ruijie/PaperSync/actions/workflows/test.yml) for the results on each platform. Tests simulate Codex responses.
+
+## Import a manuscript
+
+Make a UTF-8 JSON file **outside the checkout** using [reading.json](examples/reading.json) as a guide. This release builds a two-column article from paired plain text. Importing an arbitrary existing LaTeX tree, bibliography or PDF as an editable manuscript is outside the current importer.
+
+```json
+[
+  {"kind":"title","en":"Footpaths","zh":"小径"},
+  {"kind":"author","en":"Sample Author","zh":"示例作者"},
+  {"kind":"abstract","en":"We compare two paths.","zh":"我们比较两条小径。"},
+  {"kind":"section","en":"Introduction","zh":"引言"},
+  {"kind":"paragraph","en":"One path follows the river.","zh":"一条小径沿河延伸。"}
+]
+```
+
+Begin with `title`, `author`, `abstract` and optional `keywords`. Follow with 1–99 sections. Use `paragraph` and `subsection` blocks as needed. Each language takes one line per block. An optional `figure` or `table` block needs bilingual captions and a `file` such as `plot.pdf`, a trusted, single-page PDF in the JSON directory.
+
+```sh
+node cli.mjs init ../manuscript.json
+node cli.mjs start
+```
+
+Use a fresh checkout for each project. Initialization refuses to replace existing work. Run `node cli.mjs stop` from the same session to stop the server. The original English PDF lives in `template/main.pdf`. Approved English editions live in `submissions/<englishJob>/english/main.pdf`. The latest successfully compiled Chinese preview for the saved text lives in `compiled/cn.pdf`.
+
+## Connect Codex
+
+Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs start` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound.
+
+Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
+
+An optional `node cli.mjs plugin` command (or `plugin --demo`) writes a machine-specific Codex plugin descriptor for the local stdio MCP server. Keep this directory private. The MCP panel provides basic document access. Use the browser link for the complete editor and session queue.
+
+## Privacy and development
+
+Keep the local URL private. Your project contains the full manuscript, review requests, drafts and local Git history. Confirmed AI tasks may read the bilingual manuscript for context. Style references are opt-in. Read [data handling](SECURITY.md) before using unpublished material.
+
+Run `npm test` for the core suite and `npm run test:full` for a temporary project with real typesetting and simulated reviews. See [contributing](CONTRIBUTING.md). The interaction design draws inspiration from [BiWrite](https://github.com/zzccppp/biwrite). PaperSync has its own implementation and runs independently.
