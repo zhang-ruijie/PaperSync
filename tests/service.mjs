@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
+import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as sleep} from 'node:timers/promises'
@@ -95,6 +96,21 @@ try {
   stop()
   url = cli()
   assert.equal((await post({})).text, initial.text)
+  // A legacy request with a missing or contradictory target may not modify
+  // a manuscript once more than one paper exists in this library.
+  await assert.rejects(post({rev:2,text:'wrong',project:'other'}),/选择/)
+  const added=local('.papersync-library',randomUUID())
+  fs.mkdirSync(join(added,'template'),{recursive:true})
+  fs.writeFileSync(join(added,'template','main.pdf'),'fixture')
+  fs.writeFileSync(join(added,'sample.txt'),'第二篇')
+  fs.writeFileSync(join(added,'.papersync-entry.json'),'{}')
+  const catalog=await post({library:'list'})
+  assert.equal(catalog.papers.length,2)
+  await assert.rejects(post({rev:2,text:'wrong'}),/选择/)
+  assert.equal((await fetch(url+'?paper=../../')).status,404)
+  const explicit=await fetch(url+'?paper=local',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+  assert.equal((await explicit.json()).text,initial.text)
+  console.log('PASS web writes require the intended paper when multiple manuscripts exist')
   stop()
   console.log('PASS worker recovery, explicit stop and reopen without replay')
 } finally {

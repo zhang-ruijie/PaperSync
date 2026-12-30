@@ -1,6 +1,6 @@
 {
   "name": "papersync",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "A local bilingual LaTeX editor for reviewing Chinese and English papers with Codex.",
   "private": true,
   "license": "MIT",
@@ -9,6 +9,7 @@
   "scripts": {
     "doctor": "node cli.mjs doctor",
     "demo": "node cli.mjs demo",
+    "library": "node cli.mjs library",
     "start": "node cli.mjs start",
     "stop": "node cli.mjs stop",
     "test": "node tests/run.mjs",

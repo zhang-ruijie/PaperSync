@@ -26,7 +26,7 @@
 .pair .draft{color:#805421}.pair small{padding-top:2px}
 @media(max-width:680px){#reviewStrip{width:100%}#bubble{font-size:13px}#bubble .tabs button{padding:5px 1px}}
 #batchBox{max-width:760px;width:94vw;padding:18px}#batchBox p{color:#5c7068;line-height:1.55}#batchBox textarea{font:15px/1.5 system-ui}#hits{max-height:40vh;overflow:auto;margin:12px 0}#hits label{display:block;padding:10px 4px;border-top:1px solid #d6e1dc;line-height:1.7;cursor:pointer}#hits input{accent-color:#156752;margin-right:8px}#hits del{background:#f9e7dc;margin:0 4px}#hits ins{background:#cfeddf;text-decoration:none}.batchRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#filterBatch{max-width:230px}#reviewStrip select{font-size:12px;padding:5px}#reviewStrip{padding:2px 0}#batchCount{font-size:13px}</style>
-<header><b>PaperSync</b><output>正在加载…</output><select aria-label="跳转章节"><option value="0">目录</option></select><button data-mode="edit" aria-pressed="true">自适应编辑</button><button data-mode="cn">编译预览</button><button id="compare" aria-pressed="false">左右对照</button><button data-mode="en">英文原稿</button><button id="save" disabled>保存</button><button id="send" disabled>提交给 Codex</button><button id="result" hidden></button><button id="figNew" hidden>对话换图</button><button id="batchOpen">批量校对</button><button id="history">历史</button><small id="online"></small><div id="reviewStrip" hidden><span id="reviewStats" aria-live="polite"></span><button id="reviewNotice" hidden></button><select id="missingMarks" aria-label="未定位的修改" hidden></select><button id="backMark">上一段</button><button id="nextMark">下一段</button><select id="scope" aria-label="批量范围"></select><select id="pickVersion" aria-label="批量方案"><option value="fill">未选项采用首选</option><option value="accept">全部采用首选</option><option value="reset">清除选择</option></select><button id="pickScope">批量选择</button><button id="undoBulk" hidden>撤销批选</button><button id="commit">应用所选</button></div></header>
+<header><button id="paperSwitch" title="返回论文库" aria-label="返回论文库，切换论文"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M3 3v14M7 3v14M11 4l4 13M3 6h4"/></svg><span>论文库</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></button><output>正在加载…</output><select aria-label="跳转章节"><option value="0">目录</option></select><button data-mode="edit" aria-pressed="true">自适应编辑</button><button data-mode="cn">编译预览</button><button id="compare" aria-pressed="false">左右对照</button><button data-mode="en">英文原稿</button><button id="save" disabled>保存</button><button id="send" disabled>提交给 Codex</button><button id="result" hidden></button><button id="figNew" hidden>对话换图</button><button id="batchOpen">批量校对</button><button id="history">历史</button><small id="online"></small><div id="reviewStrip" hidden><span id="reviewStats" aria-live="polite"></span><button id="reviewNotice" hidden></button><select id="missingMarks" aria-label="未定位的修改" hidden></select><button id="backMark">上一段</button><button id="nextMark">下一段</button><select id="scope" aria-label="批量范围"></select><select id="pickVersion" aria-label="批量方案"><option value="fill">未选项采用首选</option><option value="accept">全部采用首选</option><option value="reset">清除选择</option></select><button id="pickScope">批量选择</button><button id="undoBulk" hidden>撤销批选</button><button id="commit">应用所选</button></div></header>
 <div id="workspace"><section id="left" hidden></section><main><article aria-label="中文草稿" spellcheck="false"></article></main><section id="right" hidden></section></div>
 <textarea hidden spellcheck="false" id="line" aria-label="中文正文"></textarea>
 <div id="bubble" hidden role="region" aria-label="修改建议"></div><dialog id="batchBox"><div class="batchRow"><b>批量校对 · 中文草稿</b><button id="closeBatch">关闭</button></div><p>每行一条替换规则。先查找，再按全文、章节或规则选择，可取消个别匹配。只改可编辑中文，不提交英文。</p><textarea id="rules" rows="2" aria-label="替换规则" placeholder="原词 → 新词"></textarea><div class="batchRow"><button id="findHits">查找匹配</button><select id="filterBatch" aria-label="匹配范围"></select><button id="allHits">选中范围</button><button id="noneHits">排除范围</button></div><div id="hits"></div><footer><span id="batchCount"></span><button id="writeBatch">应用到中文稿</button></footer></dialog><dialog id="submitBox"><h3 id="summary"></h3><div id="pairs" style="white-space:pre-wrap;max-height:56vh;overflow:auto;overflow-wrap:anywhere;line-height:1.7"></div><footer><button id="cancel">关闭</button><button id="accept"></button></footer></dialog><dialog id="versions"><h3>历史版本</h3><select id="version" aria-label="选择版本"></select> <small id="when"></small><textarea id="prior" readonly aria-label="历史正文"></textarea><footer><button id="back">关闭</button><button id="recover">恢复为新版本</button></footer></dialog>
@@ -39,7 +39,8 @@ body,header,main,#workspace>section{font-family:-apple-system,BlinkMacSystemFont
 body,main,#workspace>section{background:#f4f4f5}
 ::selection{background:#cce2fd}
 header{z-index:12;gap:8px;background:#fff;border-color:var(--paper-line);padding:9px 14px 8px;font-size:13px}
-header>b{color:var(--paper-ink);font-size:15px;letter-spacing:-.45px;margin-right:3px;font-weight:650}
+header #paperSwitch{display:flex;align-items:center;gap:6px;min-width:85px;max-width:clamp(115px,17vw,270px);font-weight:600;color:var(--paper-ink)}
+#paperSwitch svg{flex:none}#paperSwitch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header select,header button,dialog select,dialog button,.controls button,.controls select,#bubble select,#bubble button{appearance:auto;background:#fff;color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:8px;padding:6px 10px;line-height:1.4;font-size:13px}
 header button,header select{border-color:transparent}
 header>select{max-width:min(18vw,185px);color:var(--paper-muted);margin-right:auto;white-space:nowrap;text-overflow:ellipsis}
@@ -125,7 +126,7 @@ dialog textarea{border-color:var(--paper-line);border-radius:9px;outline-color:#
 [data-corner=nw]{top:0;left:0;cursor:nwse-resize;transform:rotate(180deg)}
 [data-corner=ne]{top:0;right:0;cursor:nesw-resize;transform:rotate(270deg)}
 @media(max-width:880px){
- header{gap:5px;padding:7px 8px}header>b{display:none}
+ header{gap:5px;padding:7px 8px}
  header>select{max-width:115px}header button,.paperViews button{font-size:12px;padding:5px 7px}
  #send{padding:6px 11px}.pages{padding:6px}.controls{gap:2px;padding:4px 0}
 }
@@ -193,7 +194,7 @@ const localFile=!embedded&&location.protocol==='file:'
 function showHelp(){
  const guidance=bound
   ?'此页面已绑定 Codex 会话。发送前请核对选区、同步段落及写作参考。'
-  :'当前是本地编辑模式。要使用提问、改写和双语同步，请在支持会话队列的 Codex 中打开项目目录。让 Codex 运行 npm run demo（示例稿）或 npm start（已导入稿件），再打开返回的本机地址。'
+  :'当前是本地编辑模式。要使用提问、改写和双语同步，请在支持会话队列的 Codex 中打开项目目录。让 Codex 运行 npm run demo（示例稿）或 npm run library（论文库），再打开返回的本机地址。'
  review('PaperSync · 使用说明',[
   guidance,
   '在中文稿里直接输入。单击编译预览中的正文可修改一行，双击会定位到自适应编辑区。编辑自动保存在本机，历史版本在右上角的更多操作中。',
@@ -257,7 +258,7 @@ async function panelCall(request){
 }
 // Session storage is tab-local. A second window must never clear the first
 // window's unsaved Chinese text, even when both use the same service URL.
-const recoveryKey='papersync:unsaved:'+location.pathname
+const recoveryKey='papersync:unsaved:'+location.pathname+(location.search||'')
 let retryDraft=false,retryPreview=false,retryMode=null,offline=false,localCopy=false
 function rememberDraft(){
  if(embedded||rev===undefined)return
@@ -349,6 +350,10 @@ function mark(){
  CSS.highlights.set('notes',h)
 }
 function pendingText(text){
+ const title=text.split('\n',1)[0].trim()||'未命名论文'
+ $('#paperSwitch span').textContent=title
+ $('#paperSwitch').title=title+' · 返回论文库'
+ document.title=title+' · PaperSync'
  const current=$('#send')
  const same=text===baseline
  let label=''
@@ -1732,8 +1737,28 @@ $('#offerAccept').onclick=async()=>{
  finally{$('#offerAccept').disabled=false}
 }
 
+$('#paperSwitch').onclick=async()=>{
+ const button=$('#paperSwitch')
+ const busy=()=>working||picking||composing||blocked||switching||writingDoc
+ if(busy())return msg('请先完成当前操作，再切换论文')
+ button.disabled=true
+ const workspace=$('#workspace')
+ workspace.inert=true
+ try{
+  if(window.flushEnglish&&!await window.flushEnglish())return msg('请先处理未保存的英文草稿')
+  if(saveRequest)await saveRequest
+  if(active)await finish()
+  if(dirty&&!await save(false))return
+  if(busy()||dirty||active||saving)return msg('正在保存，请稍后再切换论文')
+  if(embedded)parent.postMessage({type:'papersync:library'},'*')
+  else{
+   const id=new URLSearchParams(location.search).get('paper')
+   location.replace(location.pathname+'#library'+(id?'/'+id:''))
+  }
+ }catch(e){msg(e.message)}finally{button.disabled=false;workspace.inert=false}
+}
 if(!embedded)window.addEventListener('online',watch)
-async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.4.1'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
+async function init(){if(embedded){await rpc('ui/initialize',{appInfo:{name:'PaperSync',version:'0.5.0'},appCapabilities:{},protocolVersion:'2026-01-26'});parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized'},'*')}
 const d=await call({})
 setBound(d.thread)
 if(rev===undefined){show(d);restoreDraft(d)}
@@ -1746,7 +1771,7 @@ if(retryMode)await change('cn',true)
 function openPaper(){
  if(localFile){
   protect(true)
-  return msg('请在项目目录运行 npm run demo 或 npm start，然后打开返回的本机地址。')
+  return msg('请在项目目录运行 npm run demo 或 npm run library，然后打开返回的本机地址。')
  }
  init().catch(e=>{
   if(!e.disconnected)return msg(e.message)

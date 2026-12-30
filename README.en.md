@@ -41,7 +41,26 @@ node cli.mjs demo
 
 Open the printed local URL. The fictional example lives in `.papersync-demo/` and keeps its own drafts and history. Use `node cli.mjs stop --demo` to stop its server. Run `demo` again to resume. The desktop and web workflows target macOS, Windows and Linux. See the [test matrix](https://github.com/zhang-ruijie/PaperSync/actions/workflows/test.yml) for the results on each platform. Tests simulate Codex responses.
 
+## Paper library
+
+Open **PaperSync** in Codex or run the command below after installing the prerequisites. Follow the local URL it prints. You can start with an empty library.
+
+```sh
+node cli.mjs library
+```
+
+- **Choose a manuscript** in 论文库 (Library). The last selection in the bound conversation comes first. Identically titled papers show distinct IDs.
+- **Switch papers** by clicking the title in the editor's upper left corner. PaperSync saves drafts first and stays on the current paper if there is a conflict. Each window keeps its own selection. Opening a paper never submits changes.
+- **Create a paper** with 新建论文. Enter a title to generate a bilingual template with placeholders for the author, abstract, introduction and body.
+- **Import a trusted paper** with 导入论文. Select a LaTeX folder, a ZIP or a standalone `.tex` file. Choose the main file and compiler. Optionally attach matching Chinese text before confirming compilation. Without a translation, the right pane shows English placeholders.
+
+The picker accepts up to 1,500 files and 40 MiB per upload. Unencrypted ZIP archives may use Store or Deflate and expand to at most 120 MiB. Optional paired JSON, TXT or TeX translations are limited to 1 MiB.
+
+Existing root manuscripts appear in place. Each new paper has its own directory under `.papersync-library/<id>/` with independent drafts, notes, reviews and Git history. Include hidden directories in private backups. The example uses a separate library inside `.papersync-demo/`.
+
 ## Import a manuscript
+
+For most projects, use the library picker. The CLI below is useful for inspecting paragraph pairs and importing plain-text JSON. The `init` command reserves a single manuscript at the checkout root. Add further manuscripts through the library.
 
 ### Existing LaTeX project
 
@@ -93,13 +112,13 @@ node cli.mjs init ../manuscript.json
 node cli.mjs start
 ```
 
-Use a fresh checkout for each project. Initialization refuses to replace existing work. Run `node cli.mjs stop` from the same session to stop the server. The original English PDF lives in `template/main.pdf`. Approved English editions live in `submissions/<englishJob>/english/main.pdf`. The latest successfully compiled Chinese preview for the saved text lives in `compiled/cn.pdf`.
+Initialization refuses to replace existing work. Run `node cli.mjs stop` from the same session to stop the server. Within each paper's directory, the original English PDF lives in `template/main.pdf`, approved English editions in `submissions/<englishJob>/english/main.pdf` and the last successfully compiled Chinese preview in `compiled/cn.pdf`.
 
 ## Open from the Codex sidebar
 
 Use a desktop client with [app entrypoints](https://developers.openai.com/plugins/build/extensions#sidebar-apps) and a Codex CLI that supports `codex plugin`. After installing the prerequisites, run **one** of the following sets of commands from the project root.
 
-**For an imported manuscript**
+**For the main library, including an empty library**
 
 ```sh
 node cli.mjs plugin
@@ -118,13 +137,13 @@ codex plugin add papersync@papersync-demo
 The first command prepares local configuration. The next two register the marketplace and install the plugin. Enable one at a time because both use the same server name. Keep the generated directory private. It contains local paths. Regenerate the configuration and update the installation after moving the project.
 
 - **Full screen** — Select **PaperSync** in the sidebar. The global entrypoint has its own conversation.
-- **Beside a conversation** — Add **PaperSync** as a tab in that conversation's side panel. Both entries open the English and Chinese pages side by side. Opening the panel never submits an edit.
+- **Beside a conversation** — Add **PaperSync** as a tab in that conversation's side panel. Both entries open the library. Select a paper to see the English and Chinese pages side by side.
 
 If the entry is missing, check that the plugin is enabled, save your work, then quit and reopen the desktop app. Check the session suffix in the status bar before sending a task. If it shows 本地编辑 (local editing) or a different session, you can still edit and view history. Use the session link below to target a particular conversation.
 
 ## Connect Codex
 
-Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs start` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound.
+Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs library` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound. Codex can check titles and IDs with `list_papers`. When the library contains multiple papers, `read_paper` requires an explicit `projectId`.
 
 Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_PDFLATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
 

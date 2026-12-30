@@ -17,6 +17,7 @@ const usage = `PaperSync ${version}
   node cli.mjs init <input.json>   Import paired text in a fresh checkout
   node cli.mjs inspect <main.tex> [--out pairs.json]   List editable spans without compiling
   node cli.mjs init <main.tex> [--zh translations.json|.txt|.tex] [--engine xelatex|pdflatex]
+  node cli.mjs library             Open the library, even with no manuscript yet
   node cli.mjs start               Start the imported project
   node cli.mjs stop [--demo]       Stop this session's local server
   node cli.mjs plugin [--demo]     Prepare the local Codex sidebar plugin
@@ -106,9 +107,9 @@ try {
   } else if (command === 'init' && !demo && args.length) {
     init(args[0],args.slice(1))
     console.log('Project ready. Run node cli.mjs start')
-  } else if (['demo','stop','start','plugin','finish'].includes(command)) {
+  } else if (['demo','stop','start','plugin','finish','library'].includes(command)) {
     if (command === 'demo' || (command === 'plugin' && demo)) prepareDemo()
-    if (!ready() && command !== 'stop') throw Error('No project here. Run node cli.mjs demo or node cli.mjs init <input.json>.')
+    if (!ready() && !['stop','library','plugin','start'].includes(command)) throw Error('No project here. Run node cli.mjs demo or node cli.mjs init <input.json>.')
     if (command === 'plugin') plugin()
     else if (command === 'finish') {
       const id = args[demo ? 1 : 0]
@@ -117,7 +118,7 @@ try {
     } else {
       const stop = command === 'stop'
       const result = run(process.execPath, ['server.mjs','--web',...(stop?['--stop']:[])],{timeout:45000}).trim()
-      console.log(stop ? result : result + '#compare')
+      console.log(stop ? result : result + (command==='library'||!ready()?'#library':'#compare'))
     }
   } else {
     console.log(usage)

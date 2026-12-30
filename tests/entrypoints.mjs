@@ -37,8 +37,9 @@ try{
     {id:3,method:'resources/list'},
     {id:4,method:'tools/call',params:{name:'open_paper',arguments:{}}},
     {id:5,method:'resources/read',params:{uri}},
-    ...[{}, {thread:randomUUID()}, {submit:true}, {baseline:'伪造原文'}].map((request,i)=>({
-      id:6+i,method:'tools/call',params:{name:'paper_panel',arguments:{request}}
+    {id:6,method:'tools/call',params:{name:'paper_panel',arguments:{request:{library:'open',project:'local'}}}},
+    ...[{library:'request',project:'local',body:{}}, {thread:randomUUID()}, {submit:true}, {baseline:'伪造原文'}].map((request,i)=>({
+      id:7+i,method:'tools/call',params:{name:'paper_panel',arguments:{request}}
     }))
   ]
   const input=calls.map(c=>JSON.stringify({jsonrpc:'2.0',params:{},...c})+'\n').join('')
@@ -51,7 +52,7 @@ try{
     assert.equal(msg.jsonrpc,'2.0')
     assert.equal(msg.error,undefined)
   }
-  const [init,list,resources,opened,read,loaded,...rejected]=responses.map(msg=>msg.result)
+  const [init,list,resources,opened,read,selected,loaded,...rejected]=responses.map(msg=>msg.result)
   assert(init.capabilities.tools&&init.capabilities.resources)
   const panel=list.tools.find(tool=>tool.name==='paper_panel')
   assert.deepEqual(panel?._meta.ui.visibility,['app'])
@@ -72,7 +73,7 @@ try{
   assert.deepEqual(entry._meta['openai/ui'].entrypoints.map(point=>point.type).sort(),['global','thread'])
   assert.equal(entry.inputSchema.type,'object')
   assert.equal(entry.inputSchema.required?.length||0,0)
-  assert.deepEqual(opened.structuredContent,{rev:doc.rev})
+  assert.deepEqual(opened.structuredContent,{})
   assert(!opened.isError&&!JSON.stringify(opened).includes('待修改'))
   const resource=resources.resources.find(r=>r.uri===uri)
   assert.equal(resource?.mimeType,'text/html;profile=mcp-app')
@@ -80,7 +81,9 @@ try{
   assert.equal(page.uri,uri)
   assert.equal(page.mimeType,resource.mimeType)
   assert(page.text.includes('PaperSync')&&!page.text.includes('/*PAPER_EXTENSIONS*/'))
-  const script=page.text.match(/<script>([\s\S]+?)<\/script>/)?.[1]
+  assert(page.text.includes('createLibrary(')&&!page.text.includes('虚构的论文'))
+  new vm.Script(page.text.match(/<script>([\s\S]+?)<\/script>/)[1])
+  const script=selected.structuredContent.value.html.match(/<script>([\s\S]+?)<\/script>/)?.[1]
   assert(script)
   assert(script.includes('const panelApi=true'))
   new vm.Script(script)

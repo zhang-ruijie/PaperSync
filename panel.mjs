@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto'
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#202124"/><path d="M10 14c10-2 17 0 20 3v35c-5-4-12-5-20-4zm44 0c-10-2-17 0-20 3v35c5-4 12-5 20-4z" fill="#fff"/><path fill="none" stroke="#202124" stroke-width="2.5" stroke-linecap="round" d="M16 24h8m-8 7h8m-8 7h5m19-14h8m-8 7h8m-8 7h5"/></svg>'
 export function panelEntry(uri){
  return {
-  name:'open_paper',title:'PaperSync',description:'打开 PaperSync 双语论文对照编辑器',
+  name:'open_paper',title:'PaperSync',description:'打开 PaperSync 论文库，选择、新建或导入双语论文',
   icons:[{src:'data:image/svg+xml;base64,'+Buffer.from(icon).toString('base64'),mimeType:'image/svg+xml',sizes:['any']}],
   inputSchema:{type:'object',properties:{},additionalProperties:false},
   annotations:{readOnlyHint:true,openWorldHint:false},

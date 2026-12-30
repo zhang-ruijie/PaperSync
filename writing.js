@@ -163,7 +163,8 @@
    info.append(fix)
    return false
   }).finally(()=>busy=null)
-  return busy
+  if(!await busy)return false
+  return pending.size?flush():true
  }
  async function compareDrafts(){
   try{

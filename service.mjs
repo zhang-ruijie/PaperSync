@@ -14,7 +14,7 @@ import {root} from './runtime.mjs'
 const host='127.0.0.1'
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const thread=process.env.CODEX_THREAD_ID||''
-const key=createHash('sha256').update(JSON.stringify([root,resolve(root+'paper.json'),thread])).digest('hex')
+const key=createHash('sha256').update(JSON.stringify([root,resolve(root+'paper.json'),thread,'library-v1'])).digest('hex')
 const dir=root+'.papersync-runtime/',file=dir+key+'.json',lock=file+'.lock'
 const url=s=>'http://'+host+':'+s.port+'/'+s.token
 function previous(){
@@ -98,7 +98,7 @@ async function supervise(){
   res.setHeader('Connection','close')
   if(req.headers.host!==host+':'+s.port)return res.writeHead(404).end()
   if(req.method==='HEAD'&&req.url==='/')return res.writeHead(204,{'X-PaperSync-Instance':s.instance}).end()
-  if(req.url!=='/'+s.token)return res.writeHead(404).end()
+  if(req.url!=='/'+s.token&&!req.url.startsWith('/'+s.token+'?paper='))return res.writeHead(404).end()
   if(req.method==='GET')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2"><title>PaperSync</title><p>正在恢复 PaperSync，页面会自动重新打开…</p>')
   res.writeHead(503,{'Retry-After':'2'}).end('正在恢复 PaperSync')
  })

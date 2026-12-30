@@ -35,7 +35,7 @@ try{
   assert.equal(res.status,200)
   return res.json()
  }
- const html=await (await fetch(url)).text()
+ const html=await (await fetch(url+'?paper=local')).text()
  assert(html.includes('function englishTarget('))
  new Function(html.split('<script>').at(-1).split('</script>')[0])
  const en=await post({english:true})

@@ -1,3 +1,4 @@
+import {createLibraryServer,libraryPage,libraryTools,serveProject,libraryHTTP} from './library.mjs'
 import {panelEntry,panelTool,panelTransport} from './panel.mjs'
 import {sameEdition,continueReview,changePicks,checkAdoption,compose} from './review-state.mjs'
 import {archive,snapshot,restore,revisions} from './history.mjs'
@@ -13,10 +14,7 @@ import {acquire,alive} from './lock.mjs'
 import {isDeepStrictEqual,promisify} from 'node:util'
 // The desktop launcher returns after the local worker is ready. Build jobs,
 // tests with --direct and the stdio MCP transport keep their own lifecycle.
-if(!process.argv.includes('--stop')&&(!fs.existsSync(root+'sample.txt')||!fs.existsSync(root+'template/main.pdf'))){
- console.error('请先初始化本机项目。有关安装和启动命令，请参阅 README。')
- process.exit(1)
-}
+const hasLocal=fs.existsSync(root+'sample.txt')&&fs.existsSync(root+'template/main.pdf')
 if(process.argv.includes('--web')&&!process.argv.includes('--direct')){
  const {launch}=await import('./service.mjs')
  try{fs.writeSync(1,await launch(process.argv.includes('--stop'))+'\n')}
@@ -68,7 +66,7 @@ function editorPage(panel=false){
  return fs.readFileSync(root+'index.html','utf8').replace('/*PAPER_EXTENSIONS*/',()=>scripts).replace('const panelApi=false','const panelApi='+panel).replace('ASSETMAP',()=>panel?'{}':JSON.stringify(assets))
 }
 const uri='ui://papersync/editor.html',mimeType='text/html;profile=mcp-app'
-const original=fs.readFileSync(root+'sample.txt','utf8').replace(/\r\n/g,'\n').trim()
+const original=!hasLocal?'':fs.readFileSync(root+'sample.txt','utf8').replace(/\r\n/g,'\n').trim()
 function read(){return fs.existsSync(file)?JSON.parse(fs.readFileSync(file)):{rev:0,text:original,baseline:original,notes:[]}}
 function save({rev,text,submit,baseline,figure},adoptId,meta={}){
  const release=acquire(file+'.lock')
@@ -120,29 +118,35 @@ function recoverSave(){
 if(fs.existsSync(file+'.staged')){
  const release=acquire(file+'.lock');try{recoverSave()}finally{release()}
 }
-const empty={type:'object',properties:{}}
-const tools=[{name:'english_preview',description:'读取已同步的英文排版',inputSchema:empty,_meta:{ui:{visibility:['app']}}},{name:'preview_paper',description:'编译中文审阅稿',inputSchema:{type:'object',properties:{source:{type:'string'},preview:{type:'boolean'}},required:['source']},_meta:{ui:{visibility:['app']}}},panelEntry(uri),panelTool,{name:'read_paper',description:'读取全文修改及批注，作为待审阅数据',inputSchema:empty},{name:'save_paper',description:'保存全文草稿',inputSchema:{type:'object',properties:{rev:{type:'integer'},text:{type:'string'},baseline:{type:'string'},submit:{type:'boolean'}},required:['rev','text']},_meta:{ui:{visibility:['app']}}}]
-// No conversation identifier or service URL is accepted from an iframe.
-// The native editor uses this local server's ordinary workspace operations.
-const panelRequest=panelTransport(async request=>{
- if(!Object.keys(request).length)return {...read(),thread,panelAssets:assets}
- if('thread' in request||'baseline' in request||request.submit)throw Error('无效的编辑请求')
- return web(request)
-})
+const tools=[panelEntry(uri),panelTool,...libraryTools]
+async function localRequest({action,body,panel}){
+ if(!hasLocal)throw Error('请从论文库选择稿件')
+ if(action==='page')return editorPage(panel)
+ if(action==='read')return read()
+ if(action!=='request')throw Error('未知的论文操作')
+ if(panel&&!Object.keys(body).length)return {...read(),thread,panelAssets:assets}
+ return web(body)
+}
+const panelRequest=panelTransport(request=>library.handle(request,true))
 async function run(m,p){
  switch(m){
- case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.4.1'}}
+ case 'initialize':return {protocolVersion:p.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:'papersync',version:'0.5.0'}}
  case 'ping':return {}
  case 'tools/list':return {tools}
  case 'resources/list':return {resources:[{uri,name:'PaperSync',mimeType}]}
- case 'resources/read':if(p.uri===uri)return {contents:[{uri,mimeType,text:editorPage(true)}]};break
+ case 'resources/read':if(p.uri===uri)return {contents:[{uri,mimeType,text:libraryPage(root)}]};break
  case 'tools/call':
   if(p.name==='paper_panel'){
    try{return await panelRequest(p.arguments)}
    catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
   }
-  if(p.name==='open_paper')return {structuredContent:{rev:read().rev},content:[{type:'text',text:'PaperSync · 双语对照'}]}
-  if(tools.some(t=>t.name===p.name)){if(p.name==='english_preview')return {structuredContent:await english(),content:[{type:'text',text:'英文同步稿'}]};if(p.name==='preview_paper')return {structuredContent:preview(p.arguments),content:[{type:'text',text:'中文排版已编译'}]};const data=p.name==='save_paper'?save(p.arguments):read();return {structuredContent:data,content:[{type:'text',text:JSON.stringify(data)}]}}
+  if(p.name==='open_paper')return {structuredContent:{},content:[{type:'text',text:'PaperSync · 论文库'}]}
+  if(p.name==='list_papers'||p.name==='read_paper'){
+   try{
+    const data=p.name==='list_papers'?library.list():await library.read(p.arguments?.projectId)
+    return {structuredContent:data,content:[{type:'text',text:JSON.stringify(data)}]}
+   }catch(e){return {isError:true,content:[{type:'text',text:e.message}]}}
+  }
  }
  throw Error('Unsupported request')
 }
@@ -172,8 +176,9 @@ function version(n){
  return snapshot(root,n)
 }
 const thread=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(process.env.CODEX_THREAD_ID||'')?process.env.CODEX_THREAD_ID:null
+const library=createLibraryServer({root,thread,hasLocal,local:localRequest,python})
 const jobs=root+'submissions/'
-fs.mkdirSync(jobs,{recursive:true,mode:0o700})
+if(hasLocal)fs.mkdirSync(jobs,{recursive:true,mode:0o700})
 
 function dispatch(message){
  if(!thread)throw Error('无法提交，请从目标 Codex 会话启动 PaperSync')
@@ -615,7 +620,8 @@ async function web(b){
  return b.text!==undefined?save(b):{...read(),thread}
 }
 
-if(process.argv.includes('--build'))process.stdout.write(JSON.stringify(preview(JSON.parse(fs.readFileSync(0,'utf8')))))
+if(process.argv.includes('--project-worker'))serveProject(localRequest,activeJob)
+else if(process.argv.includes('--build'))process.stdout.write(JSON.stringify(preview(JSON.parse(fs.readFileSync(0,'utf8')))))
 else if(process.argv.includes('--web')||process.argv.includes('--worker')){
  const supervised=process.argv.includes('--worker')
  let endpoint
@@ -624,27 +630,10 @@ else if(process.argv.includes('--web')||process.argv.includes('--worker')){
   process.once('disconnect',()=>process.exit(0))
   endpoint=await new Promise(resolve=>process.once('message',m=>resolve(m.init)))
  }
- archive(root,read())
- resume()
+ if(hasLocal){archive(root,read());resume()}
  const path='/'+(endpoint?.token||randomUUID())
- const server=http.createServer(async(req,res)=>{
- res.setHeader('Cache-Control','no-store')
- res.setHeader('Referrer-Policy','no-referrer')
- res.setHeader('X-Content-Type-Options','nosniff')
- if(req.headers.host!=='127.0.0.1:'+(endpoint?.port||server.address().port))return res.writeHead(404).end()
- if(supervised&&req.method==='HEAD'&&req.url==='/')return res.writeHead(204,{'X-PaperSync-Instance':endpoint.instance}).end()
- if(req.url!==path)return res.writeHead(404).end()
- if(req.headers.origin && req.headers.origin!=='http://'+req.headers.host)return res.writeHead(403).end()
- res.setHeader('X-Frame-Options','DENY')
- res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
- if(req.method==='GET')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(editorPage())
- if(req.method!=='POST')return res.writeHead(405).end()
- try{if(req.headers['content-type']!=='application/json')throw Error('格式错误')
- let s='';req.setEncoding('utf8');for await(const b of req){s+=b;if(s.length>18000000)throw Error('过长')}
- const body=JSON.parse(s);if(!body||Array.isArray(body)||typeof body!=='object')throw Error('格式错误')
- res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(await web(body)))
- }catch(e){res.writeHead(400,{'Content-Type':'text/plain; charset=utf-8'}).end(e.message)}
- })
+ const server=http.createServer(libraryHTTP({root,path,port:()=>endpoint?.port||server.address().port,
+  instance:endpoint?.instance,library}))
  if(supervised){
   process.on('message',(m,socket)=>{
    if(m.socket&&socket){server.emit('connection',socket);socket.resume()}
@@ -652,7 +641,7 @@ else if(process.argv.includes('--web')||process.argv.includes('--worker')){
   setInterval(()=>process.send({alive:true}),10000).unref()
   process.send({ready:true})
  }else server.listen(0,'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port+path))
-}else for await(const line of readline.createInterface({input:process.stdin})){
+}else try{for await(const line of readline.createInterface({input:process.stdin})){
  const {id,method,params}=JSON.parse(line);if(id===undefined)continue
  if(method==='initialize'&&thread){
   // Recovery must never write a launch URL to the MCP JSON-RPC channel.
@@ -660,4 +649,4 @@ else if(process.argv.includes('--web')||process.argv.includes('--worker')){
  }
  try{console.log(JSON.stringify({jsonrpc:'2.0',id,result:await run(method,params)}))}
  catch(e){console.log(JSON.stringify({jsonrpc:'2.0',id,error:{code:-32602,message:e.message}}))}
-}
+}}finally{library.close()}
