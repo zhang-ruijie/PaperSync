@@ -119,6 +119,7 @@ class Locations(unittest.TestCase):
             Image.new('RGB', (360, 100), 'lightblue').save(folder/'example.pdf')
             for kind in ('figure', 'table'):
                 items.append(dict(kind=kind, file='example.pdf', en='Sample caption.', zh='图表标题。'))
+                items.append(dict(items[-1], width='full'))
             path = folder/'paper-input.json'
             path.write_bytes(json.dumps(items).encode())
             initialize(path, folder)
@@ -138,6 +139,14 @@ class Locations(unittest.TestCase):
             build_english(candidate, folder)
             self.assertEqual(len(page_numbers(candidate/'main.aux')), 4)
             info = build(text, candidate, folder/'cn', [extra])
+            chinese = (folder/'cn/cn.tex').read_text(encoding='utf-8')
+            english = '\n'.join(p.read_text(encoding='utf-8') for p in (candidate/'sections').glob('*.tex'))
+            for kind in ('figure', 'table'):
+                for tex in (chinese, english):
+                    for suffix, number in (('', 1), ('*', 2)):
+                        env = '{' + kind + suffix + '}'
+                        block = tex.split(r'\begin' + env, 1)[1].split(r'\end' + env, 1)[0]
+                        self.assertIn(f'figures/{kind}-{number}.pdf', block)
             self.assertEqual(len(info['sections']), 3)
             self.assertEqual(set(info['extraSections']), {extra['id']})
 

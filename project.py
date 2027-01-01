@@ -34,6 +34,10 @@ def parse(items):
         fields = {'kind', 'en', 'zh'}
         if item['kind'] in ('figure', 'table'):
             fields.add('file')
+            if 'width' in item:
+                fields.add('width')
+                if item['width'] not in ('column', 'full'):
+                    raise ValueError(f'第 {n} 项的 width 仅支持 column 或 full')
         if set(item) != fields:
             raise ValueError(f'第 {n} 项字段应为 {", ".join(sorted(fields))}')
         for key in fields:
@@ -124,13 +128,14 @@ def generate(items, folder, target):
             render(pdf, target/'assets'/stem, thumbnail=True)
             title = ('图' if kind == 'figure' else '表') + f' {num}　' + cn
             image = r'\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{figures/' + stem + '.pdf}'
-            current.append(r'\begin{' + kind + r'}[htbp]\centering')
+            env = kind + '*' if item.get('width') == 'full' else kind
+            current.append(r'\begin{' + env + r'}[htbp]\centering')
             if kind == 'figure':
                 current.append(image)
             emit(kind, title, r'\caption{' + en + '}', asset=stem)
             if kind == 'table':
                 current.append(image)
-            current.append(r'\end{' + kind + '}')
+            current.append(r'\end{' + env + '}')
         current.append('')
     main.append(r'\end{document}')
     for filename, lines in files.items():

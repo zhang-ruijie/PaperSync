@@ -122,7 +122,7 @@ node cli.mjs start
 | 文首 | 按顺序填写 `title`、`author`、`abstract`。`keywords` 可省略。 |
 | 正文 | 从 `section` 开始，支持 1 至 99 个主节。`subsection` 是小节，`paragraph` 是段落。 |
 | 双语文字 | 每项都含 `en` 和 `zh`，用单行纯文本填写。标题不需要人工编号。 |
-| 图或表 | 用 `figure` 或 `table`，在双语题注之外加 `file`，值为 JSON 同目录的单页 PDF 文件名，例如 `plot.pdf`。 |
+| 图或表 | 用 `figure` 或 `table`，在双语题注之外加 `file`，值为 JSON 同目录的单页 PDF 文件名，例如 `plot.pdf`。默认单栏。添加 `"width": "full"` 可让图表在中英文预览中跨两栏。 |
 
 ```sh
 node cli.mjs init ../manuscript.json

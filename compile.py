@@ -28,12 +28,25 @@ HEADER = PREAMBLE + r"""
 """
 
 
+def wide_assets(src):
+    """Mirror only the float width, never the English template's TeX."""
+    wide = set()
+    for section in (src/'sections').glob('*.tex'):
+        if section.is_symlink() or section.resolve().parent != src.resolve()/'sections':
+            continue
+        text = section.read_text(encoding='utf-8')
+        for kind, body in re.findall(r'\\begin\{(figure|table)\*\}(.*?)\\end\{\1\*\}', text, re.S):
+            wide.update(re.findall(r'\{figures/(' + kind + r'-\d+\.pdf)\}', body))
+    return wide
+
+
 def build(text, src, out, extras):
     lines = text.split('\n')
     problem = preflight(lines)
     if problem:
         abort(problem)
     total = count_sections(src)
+    wide = wide_assets(src)
     doc = [HEADER]
     origins = {}
     page_keys = []
@@ -82,7 +95,8 @@ def build(text, src, out, extras):
             image = r'\includegraphics[width=\linewidth,height=.65\textheight,keepaspectratio]{figures/' + name + '}'
             caption = r'\caption{' + render_inline(media[3]) + '}'
             body = [image, caption] if kind == 'figure' else [caption, image]
-            value = '\n'.join([r'\begin{' + kind + r'}[htbp]\centering', *body, r'\end{' + kind + '}'])
+            env = kind + '*' if name in wide else kind
+            value = '\n'.join([r'\begin{' + env + r'}[htbp]\centering', *body, r'\end{' + env + '}'])
         else:
             value = render_inline(line)
         append(value, row)

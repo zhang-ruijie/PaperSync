@@ -105,7 +105,7 @@ Make a UTF-8 JSON file **outside the checkout** using [reading.json](examples/re
 ]
 ```
 
-Begin with `title`, `author`, `abstract` and optional `keywords`. Follow with 1–99 sections. Use `paragraph` and `subsection` blocks as needed. Each language takes one line per block. An optional `figure` or `table` block needs bilingual captions and a `file` such as `plot.pdf`, a trusted, single-page PDF in the JSON directory.
+Begin with `title`, `author`, `abstract` and optional `keywords`. Follow with 1–99 sections. Use `paragraph` and `subsection` blocks as needed. Each language takes one line per block. An optional `figure` or `table` block needs bilingual captions and a `file` such as `plot.pdf`, a trusted, single-page PDF in the JSON directory. Figures and tables occupy one column by default. Add `"width": "full"` to span both columns in both previews.
 
 ```sh
 node cli.mjs init ../manuscript.json

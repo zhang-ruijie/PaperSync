@@ -8,6 +8,7 @@ import subprocess
 PREAMBLE = r"""\documentclass[letterpaper,10pt,twocolumn]{article}
 \usepackage[letterpaper,margin=0.82in,columnsep=0.27in]{geometry}
 \usepackage[UTF8,scheme=plain,fontset=none]{ctex}
+\IfFontExistsTF{Cambria}{\setmainfont{Cambria}}{}
 % Select an installed CJK face. A standalone font may also be on OPENTYPEFONTS.
 \newif\ifpaperfont
 \newcommand{\trycjk}[1]{%
