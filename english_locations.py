@@ -15,7 +15,7 @@ def normalize(s):
     return re.sub('[^a-z0-9]', '', unicodedata.normalize('NFKC', s).lower())
 
 
-def read_pdf(path):
+def read_pdf(path, numbered=False):
     chars, boxes = [], []
     headings = defaultdict(list)
     with pdf.PdfDocument(path) as doc:
@@ -32,15 +32,19 @@ def read_pdf(path):
             raw = re.sub(r'\[[0-9, –-]+\]', lambda m: ' ' * len(m[0]), raw)
             for line in re.finditer(r'[^\r\n]+', raw):
                 first = len(chars)
+                content=line[0]
+                if numbered:
+                    content=re.sub(r'^\d{3,4}\s+|(?<=\ufffe)\d{3,4}\s+|\s+\d{3,4}$',lambda m:' '*len(m[0]),content)
+
                 for j in range(line.start(), line.end()):
-                    key = normalize(raw[j])
+                    key = normalize(content[j-line.start()])
                     if not key:
                         continue
                     x, b, r, t = text.get_charbox(j)
                     chars.extend(key)
                     boxes.extend([(page_no, 612*x/w, 792*(1-t/h),
                                    612*r/w, 792*(1-b/h))] * len(key))
-                heading = re.fullmatch(r'(?:[IVX]+\.|[A-Z]\.|\d+(?:\.\d+)*)\s+(.+)', line[0])
+                heading = re.fullmatch(r'(?:[IVX]+\.|[A-Z]\.|\d+(?:\.\d+)*)\s+(.+)', content.strip())
                 if heading:
                     headings[normalize(heading[1])].append(range(first, len(chars)))
             text.close()
@@ -56,7 +60,7 @@ def anchors(s):
         yield s[i:i+WIDTH]
 
 
-def aligned(s, doc, index):
+def aligned(s, doc, index, coverage=.8):
     """Return *both* normalized indices. Gaps must not shift later words."""
     if len(s) < WIDTH:
         return []
@@ -81,7 +85,7 @@ def aligned(s, doc, index):
         if hits and start+delta <= hits[-1][1]:
             return []
         hits.extend((k, k+delta) for k in range(start, end))
-    return hits if len(hits) >= .8 * len(s) else []
+    return hits if len(hits) >= coverage * len(s) else []
 
 
 def match(s, doc, index):
@@ -180,9 +184,10 @@ def sentences(source, visible, offsets, pairs, boxes):
 
 
 def locate(source, path, detail=False):
-    doc, boxes, headings = read_pdf(path)
-    lines = {}
     rows = mapping(source)
+    submission = getattr(rows,'info',{}).get('submission',False)
+    doc, boxes, headings = read_pdf(path,getattr(rows,'info',{}).get('numberedLines',False))
+    lines = {}
     for i in rows:
         try:
             lines[i] = original_line(source, i, rows)
@@ -208,7 +213,10 @@ def locate(source, path, detail=False):
             # The rendered heading includes a generated section number.
             pairs = list(enumerate(indices[-len(s):]))
         else:
-            pairs = aligned(s, doc, index)
+            pairs = aligned(s, doc, index, .62 if submission and len(s)>50 else .8)
+            if submission and not pairs and len(s)>=40 and doc.count(s[:32])==1:
+                start=doc.index(s[:32])
+                pairs=list(enumerate(range(start,start+32)))
             indices = [j for _, j in pairs]
         rows = rectangles(indices, boxes)
         if rows:

@@ -10,6 +10,7 @@
     "doctor": "node cli.mjs doctor",
     "demo": "node cli.mjs demo",
     "library": "node cli.mjs library",
+    "tailnet": "node tailnet-proxy.mjs",
     "start": "node cli.mjs start",
     "stop": "node cli.mjs stop",
     "test": "node tests/run.mjs",

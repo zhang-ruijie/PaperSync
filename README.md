@@ -108,7 +108,9 @@ node cli.mjs start
 
 - 英文默认用 XeLaTeX。如果原项目用 pdfLaTeX，请在导入命令末尾加上 `--engine pdflatex`。后续修订会沿用所选引擎，中文仍由 XeLaTeX 编译。
 - `--zh` 也接受可编辑段落类型与顺序一致的中文 `.tex`，或按导出顺序每行一段的 UTF-8 译文。省略时右侧显示标明待译的英文占位稿。导入不会自动调用模型。
-- 主文件应包含 `\title`、`document` 环境和至少一个 `\section`。请先安装原稿所需的文档类和宏包，依赖使用工程内的固定相对路径。程序不运行 BibTeX、Biber 或自定义脚本，需要参考文献时请提供配套的 `.bbl`，编译后检查引用。
+- 主文件应包含 `\title`、`document` 环境和至少一个 `\section`。请先安装原稿所需的文档类和宏包，依赖使用工程内的固定相对路径。默认使用预编译的 `.bbl`，请检查 PDF 中的引用。
+- 对可信的 pdfLaTeX 项目，可在导入时设置环境变量 `PAPERSYNC_SUBMISSION=1` 并选择 `--engine pdflatex`。此模式以 `main.tex` 为入口，直接从 `paper.pdf` 渲染预览。使用传统文献命令时运行一次 pdfLaTeX、一次 BibTeX 和三次 pdfLaTeX，请提供对应的 .bib 和样式。此模式不运行 Biber 或自定义脚本。审稿行号可通过 `PAPERSYNC_NUMBERED_LINES=1` 在定位时过滤。
+- Windows 可设置 `PAPERSYNC_JUNCTION` 为已有目录联接的绝对路径。仅当联接指向本项目上一版英文目录时，发布后才会更新它。
 - 右栏用通用中文双栏模板排版可编辑的正文。浮动图表、行间公式和附录保留在英文原稿中。支持显式引用的 `.txt` 代码清单。原生工程暂不支持自动增改章节结构，动态路径、复杂宏和部分期刊模板可能需要先整理。
 - 中文稿可以用 `$x_i^2$`、`\(\frac{\alpha}{2}\)`、`\textbf{加粗}` 和 `\emph{强调}`。支持常用行内公式和简单格式，其他命令按文字显示。
 - 对照时单击中文，左栏英文 PDF 或英文草稿会高亮对应句。两边共有的数字、编号等可精确到词。程序结合顺序、长度和共有词估计拆句或合句，建议核对复杂改写。找不到对应位置的批注不会触发整段高亮。
@@ -189,3 +191,23 @@ codex plugin add papersync@papersync-demo
 运行 `npm test` 可检查核心功能。`npm run test:full` 会在临时项目中实际编译 PDF，并用模拟的 Codex 回复验证审核流程。详见[贡献指南](CONTRIBUTING.md)。
 
 PaperSync 的部分交互设计参考了 [BiWrite](https://github.com/zzccppp/biwrite)，代码独立实现，可单独运行。项目采用 [MIT 许可证](LICENSE)。
+
+## 可选的 Tailscale 私网访问
+
+在自己的两台设备上登录同一 Tailscale 账号。需要可用的 Tailscale CLI、Serve 和 HTTPS。先运行 `tailscale serve status` 确认 8443 端口未占用。在目标 Codex 会话的项目目录中运行以下命令并保持进程运行。
+
+```sh
+npm run tailnet
+```
+
+在另一终端启用私网转发。首次使用时按 Tailscale 的提示授权 Serve。
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:52178
+```
+
+在远程设备打开第一条命令打印的完整私密链接。链接可访问整个论文库，请勿分享。服务仅允许这台电脑所属账号的设备访问。双语同步和提交需要启动时已绑定支持队列的 Codex 会话。重新启动后使用新打印的链接。停止使用时先执行 `tailscale serve --https=8443 off`，再用 Ctrl+C 关闭转发进程。不要启用 Funnel。参见[安全说明](SECURITY.md)。
+
+## 正文段落合并与拆分
+
+在内置双语模板的同一节内，连续正文段落可作为一组提交和审核。拆分时，候选中的 `⟦P⟧` 标记在接受后转换为实际分段。跨标题、图表及原生 LaTeX 导入项目的结构变动仍需单独核对。

@@ -11,3 +11,7 @@ PaperSync is for one trusted user on a local computer. Run it in a private direc
 - Avoid commands that delete ignored files, including `git clean -x`. Back up your private project separately before moving it. For distribution, use a reviewed source commit and `git archive`. Never send a zipped working directory.
 
 Use GitHub private vulnerability reporting if enabled. Otherwise contact the maintainer privately for sensitive details. Please use fictional input for public bug reports.
+
+## Optional Tailscale proxy
+
+Use only on a trusted personal host. The optional proxy listens on IPv4 loopback port 52178 and expects Tailscale Serve to authenticate the user and set its identity header. Never expose that listener directly, forward the editor port, or enable Funnel. Local processes can supply arbitrary headers. Keep the random URL private even on the tailnet. All devices signed in as the machine owner with that link can read and edit the whole library and submit to the bound session. Disable the persistent Serve route before releasing the proxy port.

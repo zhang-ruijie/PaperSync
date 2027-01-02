@@ -86,7 +86,9 @@ node cli.mjs start
 
 - English compilation defaults to XeLaTeX. For a pdfLaTeX project append `--engine pdflatex` to the `init` command. Revisions reuse the selected engine. Chinese previews always use XeLaTeX.
 - `--zh` also accepts a matching Chinese `.tex` with the same editable block types in the same order, or UTF-8 text with one translation per inspected row. Omit it to start with clearly labeled English placeholders. Import never sends text to a model.
-- Use a conventional `\title`, `document` environment and at least one `\section`. Install the class and packages the project needs. Use literal relative paths inside the project. Include a matching prebuilt `.bbl` for bibliographies. Check references in the PDF. BibTeX, Biber and arbitrary build scripts are not run.
+- Use a conventional `\title`, `document` environment and at least one `\section`. Install the class and packages the project needs. Use literal relative paths inside the project. By default, include a matching prebuilt `.bbl` and verify the references.
+- For trusted projects, set `PAPERSYNC_SUBMISSION=1` during import with `--engine pdflatex`. PaperSync builds `main.tex` and renders previews from `paper.pdf`. Traditional bibliographies use one pdfLaTeX pass, BibTeX and three more pdfLaTeX passes. Supply the database and style. Biber and custom scripts are unsupported. Set `PAPERSYNC_NUMBERED_LINES=1` to ignore review line numbers during alignment.
+- On Windows, set `PAPERSYNC_JUNCTION` to the absolute path of an existing directory junction. Publication advances it only when it points to this project’s previous English edition.
 - The right PDF uses the shared Chinese two-column template for editable text. Floats, display equations and appendices stay in the English source. Explicitly referenced `.txt` listings are included. Section insertion is disabled for native imports. Dynamic paths, complex macros and some journal templates may require preparation.
 - In Chinese text, try `$x_i^2$`, `\(\frac{\alpha}{2}\)`, `\textbf{bold}` or `\emph{emphasis}`. Common inline math and simple formatting are recognized. Unsupported commands are shown literally.
 - Click a Chinese sentence to locate its counterpart in the English PDF or draft. Shared numbers and identifiers can highlight just the matching term. Sentence pairing estimates splits and joins using order, lengths and shared terms. Check uncertain matches against the source. Unmapped notes do not trigger a paragraph-wide highlight.
@@ -154,3 +156,13 @@ PaperSync sends tasks only to the session bound when the service started. Changi
 Keep the local URL private. Your project contains the full manuscript, review requests, drafts and local Git history. Confirmed AI tasks may read the bilingual manuscript for context. Style references are opt-in. Read [data handling](SECURITY.md) before using unpublished material.
 
 Run `npm test` for the core suite and `npm run test:full` for a temporary project with real typesetting and simulated reviews. See [contributing](CONTRIBUTING.md). The interaction design draws inspiration from [BiWrite](https://github.com/zzccppp/biwrite). PaperSync has its own implementation and runs independently.
+
+## Optional private access with Tailscale
+
+Sign in to Tailscale on both devices with the same personal account. Check that port 8443 is free using `tailscale serve status`. Run `npm run tailnet` in the intended Codex session and keep it running. In another terminal run `tailscale serve --bg --https=8443 http://127.0.0.1:52178` and authorize Serve and HTTPS if prompted. Open the full private URL printed by the first command on your second device. Keep it secret. It grants access to the entire library. Queued revisions require a queue-capable Codex session at launch.
+
+Use the newly printed link after restarting. To stop, run `tailscale serve --https=8443 off` before stopping the proxy with Ctrl+C. See [security notes](SECURITY.md).
+
+## Paragraph layout
+
+In built-in bilingual templates, consecutive body paragraphs within a section can be merged or split as one review unit. Accepted `⟦P⟧` separators become real paragraph breaks. Review structural edits involving headings, figures or native LaTeX imports separately.

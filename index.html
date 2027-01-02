@@ -819,6 +819,17 @@ function changedKeys(a,b){
 }
 async function choose(next,bulk=false){
  if(working||picking||!live)return
+ for(const pair of live.linked||[]){
+  const related=live.edits.filter(e=>pair.includes(e.id))
+  const changed=related.find(e=>next[e.key]!==selection[e.key])
+  if(!changed)continue
+  const v=next[changed.key]
+  for(const e of related){
+   if(!v)delete next[e.key]
+   else if(['undo','wait'].includes(v))next[e.key]=v
+   else if(!opt(e,next[e.key]))next[e.key]='accept'
+  }
+ }
  const prior={...selection},patch=changedKeys(prior,next)
  hidePop()
  if(!patch.length)return
@@ -993,7 +1004,9 @@ function updateMarks(){
  $('#reviewNotice').hidden=!live.continued
  $('#reviewNotice').textContent=live.skipped?.length?live.skipped.length+' 段已更新':'另有新编辑'
  $('#reviewNotice').title=live.message||''
- $('#commit').disabled=working||picking||!(picked+undo)
+ const incomplete=live.structural&&picked+undo!==live.edits.length
+ if(incomplete)$('#reviewStats').textContent+=' · 结构调整需逐项选定后一起应用'
+ $('#commit').disabled=working||picking||!(picked+undo)||!!incomplete
  $('#pickScope').disabled=$('#undoBulk').disabled=working||picking
  for(const n of right.querySelectorAll('.ink')){const v=selection[n.dataset.key];n.title=v==='wait'?'已保留待定，默认批选会跳过':v==='undo'?'已选撤回':v?'已选 '+titleOf(live.edits.find(t=>t.key===n.dataset.key),v):'查看此处建议'}
 }
@@ -1032,6 +1045,7 @@ function drawPick(){
  const proposal=actual(t)==='wait'?{chinese:t.draft,english:t.original}:actual(t)==='undo'?{chinese:t.before,english:t.original}:opt(t,actual(t))
  const old=lang==='cn'?t.before:t.original,after=lang==='cn'?proposal.chinese:proposal.english
  const section=add(body,'div','','pair')
+ if(live.linked?.some(pair=>pair.includes(t.id)))add(section,'small','公式与引用联动，选择会同步更新')
  if(t.goal)add(section,'small','修改意图 · '+t.goal)
  if(t.needsReview)add(section,'small','中英文句界不同，请切换到英文核对修改范围')
  if(mixed){
@@ -1045,7 +1059,7 @@ function drawPick(){
   pop.querySelector('.compareText').scrollTop=scroll
  }
  }
- const line=(title,text,c)=>{const p=add(section,'div','',c);add(p,'small',title);add(p,'span',text||(title==='原文'?'（此处原为空）':'（删除）'))}
+ const line=(title,text,c)=>{const p=add(section,'div','',c);add(p,'small',title);add(p,'span',text?.replaceAll('⟦P⟧','\n\n')||(title==='原文'?'（此处原为空）':'（删除）'))}
  line('原文',old,'old')
  if(lang==='cn'&&t.draft!==old&&t.draft!==after)line('草稿',t.draft,'draft')
  if(actual(t)==='wait')line('待定',after,'deferred')

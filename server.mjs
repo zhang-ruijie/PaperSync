@@ -92,6 +92,12 @@ function save({rev,text,submit,baseline,figure},adoptId,meta={}){
  const content=m[1]||m[2]
  return /这里|这段|这句|这个地方|我觉得|重写|改写|重新改|请|帮我|写得?不好|写的不好|删掉|换个|补充一下|润色|再改|改成|改一下|能否/.test(content)?[{content,offset:m.index,context:text.slice(Math.max(0,m.index-80),m.index)}]:[]
  })
+ for(const note of (meta.notes??old.notes??[])){
+  if(!note.retained||notes.some(n=>n.content===note.content))continue
+  const place=text.indexOf(note.context)
+  const offset=place>=0?place+note.context.length:Math.min(note.offset,text.length)
+  notes.push({...note,offset,context:text.slice(Math.max(0,offset-80),offset)})
+ }
  const lines=text.split('\n'),prior=base.split('\n')
  const counts=rows=>{const m=new Map();for(const row of rows)m.set(row,(m.get(row)||0)+1);return m}
  function difference(a,b){const rest=counts(b);return a.filter(t=>{if(!rest.get(t))return true;rest.set(t,rest.get(t)-1);return false})}
@@ -102,6 +108,20 @@ function save({rev,text,submit,baseline,figure},adoptId,meta={}){
  fs.writeFileSync(file+'.staged',JSON.stringify(data,null,2),{mode:0o600})
  archive(root,data)
  fs.renameSync(file+'.staged',file)
+ if(process.platform==='win32'&&process.env.PAPERSYNC_JUNCTION&&old.englishJob&&data.englishJob&&old.englishJob!==data.englishJob){
+  // Only advance an explicitly installed junction to this project's previous edition.
+  const link=process.env.PAPERSYNC_JUNCTION
+  try{
+   if(fs.lstatSync(link,{throwIfNoEntry:false})?.isSymbolicLink()&&
+      fs.realpathSync(link)===fs.realpathSync(jobs+old.englishJob+'/english')){
+    const next=link+'.'+randomUUID(),backup=link+'.'+randomUUID()
+    fs.symlinkSync(join(jobs,data.englishJob,'english'),next,'junction')
+    fs.renameSync(link,backup)
+    try{fs.renameSync(next,link)}catch(e){fs.renameSync(backup,link);throw e}
+    fs.unlinkSync(backup)
+   }
+  }catch(e){console.error('English junction update failed',e.message)}
+ }
  return data
  }finally{release()}
 }
@@ -240,6 +260,21 @@ function reconcile(){
   storeReview()
  })
 }
+// Review metadata is derived from the same sealed changes as the candidate.
+function presentReview(value){
+ if(value?.phase!=='ready'||!value.edits)return value
+ const path=jobs+value.id+'/changes.json'
+ if(!fs.existsSync(path))return value
+ const changes=JSON.parse(fs.readFileSync(path,'utf8'))
+ if(!Array.isArray(changes)||!changes.some(c=>c.layout))return value
+ const groups=new Map()
+ for(const c of changes)if(c.linkedTo){
+  if(!groups.has(c.linkedTo))groups.set(c.linkedTo,[c.linkedTo])
+  groups.get(c.linkedTo).push(c.id)
+ }
+ const linked=[...groups.values()]
+ return {...value,structural:true,linked}
+}
 function visibleTask(doc){
  if(!task||!thread||task.thread!==thread)return null
  if(task.rev===doc.rev)return task
@@ -260,7 +295,7 @@ function reviewAction(b){
  if(task.phase!=='ready'||task.rev!==b.rev)throw Error('本次审核已更新，请重新打开')
  task=changePicks(task,b.patch)
  storeReview()
- return {task}
+ return {task:presentReview(task)}
 }
 function digestInputs(dir){
  const hash=createHash('sha256')
@@ -413,7 +448,13 @@ async function adopt(id,choices,version,stamp){
  try{await run(python,[root+'sync.py','select',path],{windowsHide:true,env,timeout:160000})}
  catch(e){throw Error('所选组合未通过编译或范围检查，未写入。'+String(e.stderr||'').slice(0,100))}
  const result=JSON.parse(fs.readFileSync(path+'/candidate.json'))
- const {candidate,rest,picks}=compose(review,d,result,choices)
+ const structural=JSON.parse(fs.readFileSync(path+'/changes.json')).some(c=>c.layout)
+ if(structural){
+  const draft=JSON.parse(fs.readFileSync(path+'/draft.json'))
+  if(d.text!==draft.text||d.baseline!==draft.baseline||review.continued||review.edits.some(e=>!choices[e.key]||choices[e.key]==='wait'))
+   throw Error('含段落合并或拆分，请在原稿上一次审核全部建议')
+ }
+ const {candidate,rest,picks}=structural?{candidate:result,rest:[],picks:{}}:compose(review,d,result,choices)
  if(candidate!==result)fs.writeFileSync(path+'/candidate.json',JSON.stringify(candidate),{mode:0o600})
  const cn=run(python,[root+'compile.py'],{windowsHide:true,env:{...env,PAPER_EN:path+'/english',PAPER_OUT:path+'/cn'},timeout:160000})
  cn.child.stdin.on('error',()=>{});cn.child.stdin.end(candidate.text)
@@ -477,7 +518,7 @@ async function english(){
   }
  }
  let native
- const mapping=root+'template/mapping.json'
+ const mapping=(id?dir+'/english':root+'template')+'/mapping.json'
  if(fs.existsSync(mapping)){
   const info=JSON.parse(fs.readFileSync(mapping,'utf8'))
   if(info.format==='latex'){
@@ -613,7 +654,7 @@ async function web(b){
  const unchanged=!!(visible?.phase==='ready'&&known?.id===visible.id&&known.rev===d.rev&&known.pickRev===(visible.pickRev||0)&&b.rev===d.rev)
  return {writingStamp:desk.stamp(),englishJob:d.englishJob,offers:pendingBridge(),thread,figure:proposal(),
   batchRev:fs.existsSync(root+'batch.json')?JSON.parse(fs.readFileSync(root+'batch.json')).rev:null,
-  task:unchanged?undefined:visible,unchanged,count:windows.size,doc:d.rev>b.rev?d:null}
+  task:unchanged?undefined:presentReview(visible),unchanged,count:windows.size,doc:d.rev>b.rev?d:null}
  }
  if(b.history){const d=read();archive(root,d);return {rev:d.rev,items:revisions(root)}}
  if(b.version!==undefined)return snapshot(root,b.version)

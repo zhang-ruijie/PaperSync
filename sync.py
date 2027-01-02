@@ -44,13 +44,27 @@ def check_markup(before,after):
  if protected(after)!=protected(before) or '^^' in after or re.search(r'\\(?:input|write|open|read|special|def|catcode|csname|include)',after):
   raise ValueError('LaTeX 命令、引用或公式发生变化，停止写入')
 
-def draft_blocks(d):
+BREAK='⟦P⟧'
+
+def draft_blocks(d,groups=None):
  # Each logical paragraph owns zero or more consecutive physical draft rows.
  # [] (removed) and [''] (present but empty) must stay distinct during review.
  a=d['baseline'].split('\n');raw=d['text'].split('\n')
  blocks=[[line] for line in raw]
- if len(raw)!=len(a):
+ if raw!=a:
   for op,i,j,k,l in reversed(difflib.SequenceMatcher(None,a,raw,autojunk=False).get_opcodes()):
+   if op=='replace' and j-i!=l-k:
+    rows=read(template/'mapping.json')['rows'][i:j]
+    if len(rows)==j-i and all(r['kind']=='paragraph' for r in rows) and len({r['file'] for r in rows})==1:
+     source=(template/rows[0]['file']).read_text('utf8').splitlines()
+     if isinstance(m,NativeRows):
+      if any(y['start']<x['end'] or m.files[x['file']][x['end']:y['start']].strip() for x,y in zip(rows,rows[1:])):
+       raise ValueError('不能跨越 LaTeX 结构合并段落')
+     elif any(y['line']<=x['line'] or any(s.strip() for s in source[x['line']:y['line']-1]) for x,y in zip(rows,rows[1:])):
+      raise ValueError('不能跨越 LaTeX 结构合并段落')
+     if groups is not None:groups[i+1]=j-i
+     blocks[k:l]=[raw[k:l]]+[[] for _ in range(j-i-1)]
+     continue
    if op=='delete' and all(t in m for t in range(i+1,j+1)):blocks[k:l]=[[] for _ in range(j-i)]
    elif op=='replace' and j-i==1 and l-k>1 and i+1 in m:blocks[k:l]=[raw[k:l]]
    elif op=='insert' and i in m:blocks[k-1:l]=[raw[k-1:l]]
@@ -62,13 +76,25 @@ def draft_blocks(d):
  return blocks
 
 def prepare(d):
- a=d['baseline'].split('\n');b=['\n'.join(block) for block in draft_blocks(d)]
+ groups={}
+ a=d['baseline'].split('\n');blocks=draft_blocks(d,groups)
+ b=['\n'.join(block) for block in blocks]
  changes=[]
+ skip=0
  for i,(old,new) in enumerate(zip(a,b),1):
+  if i<=skip:continue
+  n=groups.get(i,1)
+  skip=i+n-1
+  old='\n'.join(a[i-1:skip])
   if old==new:continue
   if i not in m:raise ValueError('摘要标记、关键词或公式变动需要人工核对。')
-  en=original_line(template,i)
-  changes.append(inputs(dict(id=i,before=old,after=new,english=en,contextBefore=a[i-2][-450:] if i>1 else '',contextAfter=a[i][:450] if i<len(a) else '')))
+  en=' '.join(original_line(template,t) for t in range(i,skip+1))
+  c=inputs(dict(id=i,before=old,after=new,english=en,contextBefore=a[i-2][-450:] if i>1 else '',contextAfter=a[skip][:450] if skip<len(a) else ''))
+  if i in groups:
+   count=sum(bool(s.strip()) for s in blocks[i-1])
+   if not count:raise ValueError('拆分后正文为空')
+   c['layout']=dict(rows=n,paragraphs=count,rule=f'作为一个 edit 任务，old、draft、source 均用 *。保留未修改内容，合并或拆分为 {count} 段，英文和中文候选各用 {count-1} 个 ⟦P⟧ 分隔段落，不写实际换行。')
+  changes.append(c)
  if not changes:raise ValueError('没有待同步的中文修改')
  dump(job/'changes.json',changes);dump(job/'draft.json',d)
  return changes
@@ -91,10 +117,46 @@ def review_offsets(changes,rows,doc):
    item['block']=dict(start=start,end=start+len(blocks[i]))
    item['offset']=min(prefix,max(0,offset-1))+len(text[:pos].encode('utf-16-le'))//2
 
+def remap(target,edits):
+ info=read(target/'mapping.json')
+ rows=info['rows']
+ for i,(n,paragraphs) in sorted(edits.items(),reverse=True):
+  first,last=rows[i-1],rows[i+n-2]
+  path=target/first['file']
+  lines=path.read_text('utf8').splitlines(keepends=True)
+  start,end=first['line']-1,last['line']
+  replacement=('\n\n'.join(paragraphs)+'\n').splitlines(True)
+  lines[start:end]=replacement
+  path.write_bytes(''.join(lines).encode())
+  for r in rows[i+n-1:]:
+   if r.get('file')==first['file']:r['line']+=len(replacement)-(end-start)
+  rows[i-1:i+n-1]=[dict(first,line=start+1+2*k) for k in range(len(paragraphs))]
+ dump(target/'mapping.json',info)
+
+def verify_layout(c,text):
+ order=c.get('layout',{}).get('order')
+ if not order:return check_markup(c['english'],text)
+ parts=text.split(BREAK)
+ if len(parts)!=len(order):raise ValueError('重排段落数量不符')
+ for group,part in zip(order,parts):
+  old=' '.join(m.get_text(j) for j in group)
+  if len(group)>1:
+   old=re.sub(r'(?<= )\\paragraph\{[^{}]*\}\s*','',old)
+  check_markup(old,part)
+
 def apply():
  changes=read(job/'changes.json');d=read(job/'draft.json')
  scoped=(job/'scope.json').exists()
- blocks=[[line] for line in d['text'].split('\n')] if scoped else draft_blocks(d)
+ groups={};layouts={};removed=set()
+ blocks=[[line] for line in d['text'].split('\n')] if scoped else draft_blocks(d,groups)
+ orders={}
+ for c in changes:
+  if c.get('layout',{}).get('order'):
+   i=c['id'];n=c['layout']['rows']
+   if scoped or not isinstance(m,NativeRows) or sum(map(len,c['layout']['order']))!=n or any(i<=x['id']<i+n and x is not c for x in changes):
+    raise ValueError('重排范围无效')
+   blocks[i-1:i-1+n]=[sum(blocks[i-1:i-1+n],[])]+[[] for _ in range(n-1)]
+   groups[i]=n;orders[i]=c['layout']['order']
  output=blocks.copy();base=d['baseline'].split('\n');rows=[];choices={}
  seen=set()
  if sys.argv[1]=='select':choices=read(job/'choices.json')
@@ -114,14 +176,16 @@ def apply():
   i=c['id'];e=next(x for x in answer if x['id']==i)
   row=c['draftRow'] if scoped else i-1
   if (type(row)!=int or not 0<=row<len(blocks) or row in seen or
-      ('draftRow' in c)!=scoped or '\n'.join(blocks[row])!=c['after'] or
+      ('draftRow' in c)!=(scoped or bool(c.get('linkedTo'))) or
+      (c.get('linkedTo') and (scoped or c['draftRow']!=i-1 or c['before']!=c['after'])) or '\n'.join(blocks[row])!=c['after'] or
       (scoped and c['before']!=c['after'])):raise ValueError('授权段落已变化')
   seen.add(row)
   if native:src=m.get_text(i)
   else:
    f,l=m[i];p=target/f;lines=p.read_bytes().splitlines(keepends=True)
    src=lines[l-1].decode()
-  if c['before']!=base[i-1]:
+  n=groups.get(i,1)
+  if c['before']!='\n'.join(base[i-1:i-1+n]):
    raise ValueError('中文基稿已变化')
   parts=checked(c,e['sentences']);rows.extend(parts)
   if scoped:
@@ -129,11 +193,34 @@ def apply():
    validate(read(job/'scope.json'),c,parts)
   for part in parts:
    for version in [part,*part['alternatives']]:
-    check_markup(part['original'],version['english'])
+    if i in orders:verify_layout(c,version['english'])
+    else:check_markup(part['original'],version['english'])
   if c.get('needsReview'):
    for part in parts:part['needsReview']=True
   if sys.argv[1]!='select':choices.update({p['key']:'accept' for p in parts})
-  base[i-1],cn,en=assemble(c,parts,choices)
+  updated,cn,en=assemble(c,parts,choices)
+  if 'layout' in c:
+   if len(parts)!=1 or i not in groups:raise ValueError('段落合并或拆分需作为一个整体审核')
+   part=parts[0];part['position']=0
+   if part['before']!=c['before'] or part['draft']!=c['after'] or part['original']!=c['english'].strip():
+    raise ValueError('段落布局修改必须覆盖整个段落组')
+   count=c['layout']['paragraphs']
+   for v in [part,*part['alternatives']]:
+    for key in ('english','chinese'):
+     chunks=v[key].split(BREAK)
+     if len(chunks)!=count or not all(s.strip() for s in chunks):raise ValueError('候选段落数与草稿不符')
+   if choices.get(part['key'],'wait')=='wait':continue
+   if choices[part['key']]=='undo':
+    output[row]=c['before'].split('\n')
+    continue
+   if ' '.join(original_line(template,t) for t in range(i,i+n))!=c['english']:raise ValueError('英文基稿已变化')
+   verify_layout(c,en)
+   layouts[i]=(n,[s.strip() for s in en.split(BREAK)])
+   output[row]=cn.split(BREAK)
+   base[row]=updated.replace(BREAK,'\n')
+   removed.update(range(row+1,row+n))
+   continue
+  base[i-1]=updated
   offset=0
   for u in parts:
    x,y,k,v=u['span']
@@ -151,7 +238,18 @@ def apply():
   # Accepting its deletion creates the normal empty slot in the aligned edition.
   if blocks[row] or any(choices.get(u['key']) not in (None,'wait') for u in parts):
    output[row]=cn.split('\n')
- if native:m.patch_copy(target,patches)
+ for c in changes:
+  if c.get('linkedTo'):
+   parent=c['linkedTo']
+   linked=[p for p in rows if p['id']==c['id']]
+   if parent not in orders or not linked or any((choices.get(p['key'],'wait') not in ('wait','undo'))!=(parent in layouts) for p in linked):
+    raise ValueError('公式移动与关联引用须一起接受或撤销')
+ if layouts:
+  if native:m.patch_copy(target,patches,layouts,orders)
+  else:remap(target,layouts)
+  base=[s for k,s in enumerate(base) if k not in removed]
+  if len(mapping(target))!=len(m)+sum(len(ps)-n for n,ps in layouts.values()):raise ValueError('映射数量异常')
+ if native and not layouts:m.patch_copy(target,patches)
  review_offsets(changes,rows,output if sys.argv[1]=='select' else blocks)
  zh=[s for block in output for s in block]
  dump(job/'candidate.json',{'text':'\n'.join(zh),'baseline':'\n'.join(base),'needsReview':any(c.get('needsReview') for c in changes),'edits':rows})

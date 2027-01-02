@@ -84,6 +84,47 @@ def splice(raw, text):
     return rendered
 
 
+
+def ordered_layout(rows, i, order, parts):
+    """Move intact equation environments with their bodies; never accept raw wrappers."""
+    n=sum(map(len,order))
+    if (len(parts)!=len(order) or not all(order) or
+        sorted(j for group in order for j in group)!=list(range(i,i+n))):
+        raise ValueError('重排必须覆盖连续段落且不能重复')
+    name=rows[i][0]
+    src=rows.files[name]
+    spans={}
+    cursor=None
+    for j in range(i,i+n):
+        row=rows.info['rows'][j-1]
+        if row['kind']!='paragraph' or row['file']!=name:
+            raise ValueError('不能跨文件或章节重排')
+        a,b=row['start'],row['end']
+        opening=re.search(r'\\begin\{equation\}\s*(?:\\begin\{aligned\}\s*)?$',src[:a])
+        closing=re.match(r'\s*(?:\\end\{aligned\}\s*)?\\end\{equation\}',src[b:])
+        if bool(opening)!=bool(closing):raise ValueError('公式环境不完整')
+        left=opening.start() if opening else a
+        right=b+closing.end() if closing else b
+        if cursor is not None and (left<cursor or src[cursor:left].strip()):
+            raise ValueError('重排跨越未授权的 LaTeX 内容')
+        if j==i:first=left
+        cursor=right
+        spans[j]=(src[left:a],src[a:b],src[b:right])
+    raw=src[first:cursor]
+    if without_comments(raw)!=raw:raise ValueError('重排区域包含注释')
+    text=''
+    new=[]
+    for group,part in zip(order,parts):
+        pre,body,post=spans[group[0]]
+        if any(spans[j][0] for j in group):
+            if len(group)!=1 or logical(body)!=part:raise ValueError('公式内容必须原样保留')
+        else:body=part
+        if text:text+='\n\n'
+        text+=pre
+        new.append(dict(rows.info['rows'][group[0]-1],start=len(text),end=len(text)+len(body),line=text.count('\n')))
+        text+=body+post
+    return first,cursor,text,new
+
 class NativeRows(dict):
     """Expose the legacy (file, line) view plus exact character intervals."""
     def __init__(self, source, info):
@@ -117,10 +158,32 @@ class NativeRows(dict):
         row = self.info['rows'][i-1]
         return logical(self.files[row['file']][row['start']:row['end']])
 
-    def patch_copy(self, target, changes):
+    def patch_copy(self, target, changes, layouts=None, orders=None):
         """Apply all changes in one pass so later spans never use stale offsets."""
         info = json.loads(json.dumps(self.info))
+        moved = {}
+        layouts = layouts or {}
+        changes = dict(changes)
         for name, ranges in self.order.items():
+            ranges = list(ranges)
+            for i,(n,parts) in sorted(layouts.items(),reverse=True):
+                if self[i][0] != name: continue
+                pos = next(j for j,t in enumerate(ranges) if t[2]==i)
+                group = ranges[pos:pos+n]
+                if [t[2] for t in group] != list(range(i,i+n)):
+                    raise ValueError('英文段落顺序不连续')
+                start,end=group[0][0],group[-1][1]
+                if orders and i in orders:
+                    start,end,changes[i],moved[i]=ordered_layout(self,i,orders[i],parts)
+                    ranges[pos:pos+n]=[(start,end,i)]
+                    continue
+                raw = self.files[name][start:end]
+                if any(self.files[name][x[1]:y[0]].strip() for x,y in zip(group,group[1:])):
+                    raise ValueError('不能跨越 LaTeX 结构合并段落')
+                if without_comments(raw) != raw:
+                    raise ValueError('含注释段落不能直接合并或拆分')
+                ranges[pos:pos+n]=[(start,end,i)]
+                changes[i]='\n\n'.join(parts)
             if not any(i in changes for _, _, i in ranges):
                 continue
             path = child(target, name)
@@ -135,7 +198,7 @@ class NativeRows(dict):
                 offset += len(prefix)
                 line += prefix.count('\n')
                 if i in changes:
-                    raw = splice(raw, changes[i])
+                    raw = changes[i] if i in layouts else splice(raw, changes[i])
                 info['rows'][i-1].update(line=line, start=offset, end=offset+len(raw))
                 offset += len(raw)
                 line += raw.count('\n')
@@ -144,11 +207,26 @@ class NativeRows(dict):
             raw = (''.join(chunks) + source[cursor:]).encode('utf-8')
             path.write_bytes(raw)
             info['sourceHashes'][name] = sha256(raw).hexdigest()
+        for i,(n,parts) in sorted(layouts.items(),reverse=True):
+            row=info['rows'][i-1]
+            if i in moved:
+                for t in moved[i]:
+                    t['start']+=row['start']
+                    t['end']+=row['start']
+                    t['line']+=row['line']
+                info['rows'][i-1:i-1+n]=moved[i]
+                continue
+            pos=row['start']
+            new=[]
+            for k,part in enumerate(parts):
+                new.append(dict(row,start=pos,end=pos+len(part),line=row['line']+2*k))
+                pos+=len(part)+2
+            info['rows'][i-1:i-1+n]=new
         (target/'mapping.json').write_bytes(json.dumps(info, indent=2).encode('utf-8'))
 
 
 def build_copy(target, pages):
-    """Run XeLaTeX on a disposable copy, retaining only known display outputs."""
+    """Run the configured toolchain on a disposable copy, retaining only known display outputs."""
     import tempfile
     from texbuild import build_english
     with tempfile.TemporaryDirectory(dir=target.parent, prefix='.native-') as folder:
@@ -168,7 +246,28 @@ def build_copy(target, pages):
             dest = child(work, name)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
-        count = build_english(work, work, info.get('engine','xelatex'))
+        if info.get('submission') and info.get('engine') == 'pdflatex':
+            import os, subprocess, shutil
+            from texbuild import render
+            latex = ['pdflatex','-no-shell-escape','-interaction=nonstopmode','-halt-on-error','-jobname=paper','main.tex']
+            bibliography = info.get('bibtex', True)
+            passes = (latex, ['bibtex','paper'], latex, latex, latex) if bibliography else (latex, latex)
+            for cmd in passes:
+                run = subprocess.run(cmd, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, timeout=50,
+                                     env=dict(os.environ, openin_any='p', openout_any='p'))
+                if run.returncode:
+                    raise ValueError(run.stdout[-800:].decode('utf8','replace'))
+            for suffix in ('pdf','aux'):
+                shutil.copyfile(work/('paper.'+suffix),work/('main.'+suffix))
+            count = render(work/'paper.pdf', work/'p')
+            for name in (['paper.pdf','paper.bbl'] if bibliography else ['paper.pdf']):
+                (work/name).replace(target/name)
+        else:
+            count = build_english(work, work, info.get('engine','xelatex'))
+        if target != pages:
+            for stale in target.glob('p-*.jpg'):
+                stale.unlink()
         names = ['main.pdf', 'main.aux'] + [
             'p-' + str(i+1).zfill(max(2, len(str(count)))) + '.jpg' for i in range(count)]
         for name in names:

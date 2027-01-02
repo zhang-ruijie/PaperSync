@@ -408,6 +408,13 @@ def initialize(path, zh=None, root=ROOT, engine='xelatex'):
     article = Article(path)
     info, text = layout(article, zh)
     info['engine'] = engine
+    if engine == 'pdflatex' and os.getenv('PAPERSYNC_SUBMISSION') == '1':
+        info['submission'] = True
+        info['numberedLines'] = os.getenv('PAPERSYNC_NUMBERED_LINES') == '1'
+        info['bibtex'] = any(re.search(rb'\\bibliography\s*\{', article.files[name])
+                             for name in article.hashes)
+        if 'main.bbl' in article.files and not info['bibtex']:
+            raise ValueError('预编译 main.bbl 请使用默认导入模式')
     if len(text)>150000:
         raise ValueError('稿件超过 15 万字预览上限')
     with tempfile.TemporaryDirectory(prefix='.init-', dir=root) as td:
@@ -420,7 +427,7 @@ def initialize(path, zh=None, root=ROOT, engine='xelatex'):
             dest.write_bytes(raw)
         write_text(src/'mapping.json', json.dumps(info, indent=2))
         write_text(stage/'sample.txt', text)
-        if 'main.bbl' not in article.files and any(
+        if not info.get('bibtex') and 'main.bbl' not in article.files and any(
                 re.search(rb'\\(?:bibliography|addbibresource)\s*\{', article.files[name])
                 for name in article.hashes):
             print('PaperSync: 未找到预编译 .bbl。不会自动调用 BibTeX 或 Biber，参考文献可能缺失。', file=sys.stderr)

@@ -47,6 +47,16 @@ def build(text, src, out, extras):
         abort(problem)
     total = count_sections(src)
     wide = wide_assets(src)
+    first = src/'sections'/'01.tex'
+    top_figure = (first.is_file() and not first.is_symlink()
+                  and first.resolve().parent == src.resolve()/'sections'
+                  and re.match(r'\\section\{[^{}\n]+\}\s*\\begin\{figure\}\[!t\]\s*\\centering\s*'
+                               r'\\includegraphics(?:\[[^\]]*\])?\{figures/figure-1\.pdf\}',
+                               first.read_text('utf8')))
+    layout = json.loads((src/'mapping.json').read_bytes()).get('previewLayout', {})
+    wide.update(layout.get('wide', []))
+    top_figure = layout.get('topFigure', top_figure)
+    first_slot = None
     doc = [HEADER]
     origins = {}
     page_keys = []
@@ -81,6 +91,8 @@ def build(text, src, out, extras):
             chapter += 1
             page_keys.append(None)
             value = r'\section{' + render_inline(heading[2]) + '}'
+            if chapter == 1 and top_figure:
+                first_slot = len(doc) + 1
         elif sub:
             value = r'\subsection{' + render_inline(sub[1]) + '}'
         elif media:
@@ -97,6 +109,11 @@ def build(text, src, out, extras):
             body = [image, caption] if kind == 'figure' else [caption, image]
             env = kind + '*' if name in wide else kind
             value = '\n'.join([r'\begin{' + env + r'}[htbp]\centering', *body, r'\end{' + env + '}'])
+            if name == 'figure-1.pdf' and chapter == 1 and first_slot is not None:
+                doc.insert(first_slot, value.replace('[htbp]', '[!t]', 1))
+                origins = {k + int(k >= first_slot): v for k, v in origins.items()}
+                origins[first_slot] = row
+                continue
         else:
             value = render_inline(line)
         append(value, row)
