@@ -144,7 +144,11 @@ async function localRequest({action,body,panel}){
  if(action==='page')return editorPage(panel)
  if(action==='read')return read()
  if(action!=='request')throw Error('未知的论文操作')
- if(panel&&!Object.keys(body).length)return {...read(),thread,panelAssets:assets}
+ if(panel&&body.connectCodex===true)return connectPanel()
+ if(panel&&!Object.keys(body).length){
+  if(!thread)try{connectPanel()}catch{}
+  return {...read(),thread,panelAssets:assets}
+ }
  return web(body)
 }
 const panelRequest=panelTransport(request=>library.handle(request,true))
@@ -195,21 +199,56 @@ function version(n){
  if(read().rev===n)return read()
  return snapshot(root,n)
 }
-const thread=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(process.env.CODEX_THREAD_ID||'')?process.env.CODEX_THREAD_ID:null
+let thread=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(process.env.CODEX_THREAD_ID||'')?process.env.CODEX_THREAD_ID:null
 const library=createLibraryServer({root,thread,hasLocal,local:localRequest,python})
 const jobs=root+'submissions/'
 if(hasLocal)fs.mkdirSync(jobs,{recursive:true,mode:0o700})
 
+let queueCli=codex
+// Global panel hosts can omit the conversation ID. Only allow a local,
+// explicitly pinned paper and a previously used submission destination.
+function panelDestination(){
+ if(!process.argv.includes('--project-worker'))return null
+ const id=join(root,'..') // parent is the private library
+ const pin=join(id,'..','.papersync-runtime','panel-connections.json')
+ if(!fs.existsSync(pin)||!fs.lstatSync(pin).isFile())return null
+ const project=root.split(/[\\/]/).filter(Boolean).at(-1)
+ const target=JSON.parse(fs.readFileSync(pin,'utf8'))[project]
+ if(!target||!/^([a-f0-9]{8}-)([a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(target))return null
+ if(!fs.readdirSync(jobs).some(name=>{
+  const path=join(jobs,name,'thread')
+  return /^[a-f0-9-]{36}$/.test(name)&&fs.lstatSync(join(jobs,name)).isDirectory()&&
+   fs.lstatSync(path,{throwIfNoEntry:false})?.isFile()&&fs.readFileSync(path,'utf8').trim()===target
+ }))return null
+ return target
+}
+function connectPanel(){
+ if(thread)return {thread}
+ const target=panelDestination()
+ if(!target)return {thread:null}
+ const check=exe=>execFileSync(exe,['queue','--help'],{windowsHide:true,timeout:6000,stdio:'pipe'})
+ try{check(queueCli)}catch{
+  if(process.platform!=='win32'||process.env.PAPERSYNC_CODEX)throw Error('找不到 Codex 队列服务')
+  const install=execFileSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','(Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1).InstallLocation'],{encoding:'utf8',windowsHide:true,timeout:10000}).trim()
+  if(!install)throw Error('请先打开 Codex，再点连接')
+  const cli=join(install,'app','resources','codex.exe')
+  check(cli)
+  queueCli=cli
+ }
+ thread=target
+ desk=writingDesk({root,read,thread,jobEnv,dispatch})
+ return {thread}
+}
 function dispatch(message){
- if(!thread)throw Error('无法提交，请从目标 Codex 会话启动 PaperSync')
+ if(!thread)throw Error('请先连接 Codex')
  try{
-  return execFileSync(codex,['queue','--thread',thread,'--message',message],{cwd:root,timeout:20000,windowsHide:true,stdio:'pipe'})
+  return execFileSync(queueCli,['queue','--thread',thread,'--message',message],{cwd:root,timeout:20000,windowsHide:true,stdio:'pipe'})
  }catch(e){
   if(['ENOENT','EACCES','EINVAL'].includes(e.code))throw Error('找不到可执行的 Codex。请将 PAPERSYNC_CODEX 设为支持 queue 的可执行文件路径并重启。')
   throw Error('无法确认投递。请检查原会话队列和 Codex 的 queue 支持，避免重复提交。')
  }
 }
-const desk=writingDesk({root,read,thread,jobEnv,dispatch})
+let desk=writingDesk({root,read,thread,jobEnv,dispatch})
 const reviewFile=jobs+'review.json'
 const loadTask=()=>fs.existsSync(reviewFile)?JSON.parse(fs.readFileSync(reviewFile)):null
 let task=loadTask()
@@ -329,7 +368,7 @@ function resume(){
 }
 function jobEnv(doc=read()){return {...runtimeEnv(),PAPER_SECTIONS:JSON.stringify(doc.sections||[]),PAPER_EN:doc.englishJob?jobs+doc.englishJob+'/english':root+'template'}}
 function plan(rev){
- if(!thread)throw Error('未绑定会话，请在目标 Codex 对话中启动 PaperSync')
+ if(!thread)throw Error('请先连接 Codex')
 
  requireOwner()
  if(activeJob())throw Error('已有提交正在处理')

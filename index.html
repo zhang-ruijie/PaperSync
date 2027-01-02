@@ -191,14 +191,21 @@ function arrangeToolbar(){
 arrangeToolbar()
 let id=0,rev,baseline,dirty=false,timer,bound=false
 const localFile=!embedded&&location.protocol==='file:'
+async function connectCodex(){
+ if(bound)return
+ if(!embedded||!panelApi)return msg('请从 Codex 侧栏打开这篇论文。')
+ try{
+  const d=await call({connectCodex:true})
+  if(!d?.thread)return msg('未找到这篇论文关联的对话。请在 Codex 侧栏重新打开论文。')
+  setBound(d.thread)
+  $('#online').textContent='已连接 Codex · '+d.thread.slice(-8)
+  status('已连接 Codex')
+ }catch{msg('连接暂时不可用，请重新打开侧栏中的论文再试。')}
+}
 function showHelp(){
- const guidance=bound
-  ?'此页面已绑定 Codex 会话。发送前请核对选区、同步段落及写作参考。'
-  :'当前是本地编辑模式。要使用提问、改写和双语同步，请在支持会话队列的 Codex 中打开项目目录。让 Codex 运行 npm run demo（示例稿）或 npm run library（论文库），再打开返回的本机地址。'
  review('PaperSync · 使用说明',[
-  guidance,
   '在中文稿里直接输入。单击编译预览中的正文可修改一行，双击会定位到自适应编辑区。编辑自动保存在本机，历史版本在右上角的更多操作中。',
-  '拖选正文可以添加本地批注，稍后在「批注与问答」中查看。连接 Codex 后可以只提问，也可以指定修改范围，等候候选稿再审核。',
+  '拖选正文可以添加批注、提问或指定改写范围。',
   '「左右对照」在左侧显示英文。点击「编辑英文」可以修改英文草稿。保留原有 LaTeX 命令，仅提交需要回译的段落。',
   '目录旁的按钮可以搜索章节与图表。图表可以固定、拖动或缩放。'
  ])
@@ -363,7 +370,7 @@ function pendingText(text){
  }
  if(!bound){
   current.textContent='连接 Codex'
-  current.title='本地编辑模式 · 查看连接方法'+(label?' · 未同步 '+label:'')
+  current.title='重新连接这篇论文的 Codex 对话'+(label?' · 未同步 '+label:'')
   return label
  }
  current.textContent='提交给 Codex'+(label?' · '+label:'')
@@ -1301,7 +1308,7 @@ async function submitDraft(){
  if(saving||active||composing||blocked)return msg('请等待本次中文保存完成')
  if(dirty&&!await save(false))return
  try{
- if(!bound)return showHelp()
+ if(!bound)return connectCodex()
  if(picking)return msg('请等待审核选择同步完成')
  if(get()===baseline)return status('中英文已同步，没有待提交的中文改动')
  const replace=pendingJob?.rev===rev&&pendingJob.phase==='ready'?{id:pendingJob.id,rev,pickRev:pendingJob.pickRev||0}:null
@@ -1638,7 +1645,7 @@ async function watch(){
  $('#batchOpen').textContent=d.batchRev===rev?'对话建议 · 待审核':'批量校对'
  if(!d.unchanged)displayJob(d.task)
  setBound(d.thread)
- $('#online').title=d.thread?'已连接 Codex':'可本地编辑，点击「连接 Codex」查看说明';$('#online').textContent=(d.thread?'会话 '+d.thread.slice(-8):'本地编辑')+' · '+d.count+' 窗口 · v'+rev
+ $('#online').title=d.thread?'已连接 Codex':'尚未连接';$('#online').textContent=(d.thread?'已连接 Codex · '+d.thread.slice(-8):'本地编辑')+' · '+d.count+' 窗口 · v'+rev
  // Retry only a failed draft save, never submission, adoption or restoration.
  if(retryDraft&&dirty&&!composing){
   if(active&&document.activeElement!==field)await finish()
@@ -1687,7 +1694,7 @@ if(embedded&&!panelApi){$('#history').hidden=true;$('#sectionOpen').hidden=true}
 const secBox=$('#sectionBox'),kind=$('#secKind'),offerBox=$('#offerBox'),listOffers=$('#offerList')
 kind.onchange=()=>$('#secFields').hidden=!!kind.value
 function openSection(id=''){
- if(!bound)return showHelp()
+ if(!bound)return connectCodex()
  if(chapterNames.length<2)return msg('当前稿件没有可供定位的大节')
  const after=$('#secAfter')
  after.replaceChildren()
@@ -1785,7 +1792,7 @@ if(retryMode)await change('cn',true)
 function openPaper(){
  if(localFile){
   protect(true)
-  return msg('请在项目目录运行 npm run demo 或 npm run library，然后打开返回的本机地址。')
+  return msg('请从 Codex 侧栏重新打开这篇论文。')
  }
  init().catch(e=>{
   if(!e.disconnected)return msg(e.message)

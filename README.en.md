@@ -138,10 +138,10 @@ codex plugin add papersync@papersync-demo
 
 The first command prepares local configuration. The next two register the marketplace and install the plugin. Enable one at a time because both use the same server name. Keep the generated directory private. It contains local paths. Regenerate the configuration and update the installation after moving the project.
 
-- **Full screen** — Select **PaperSync** in the sidebar. The global entrypoint has its own conversation.
+- **Full screen** — Select **PaperSync** in the sidebar.
 - **Beside a conversation** — Add **PaperSync** as a tab in that conversation's side panel. Both entries open the library. Select a paper to see the English and Chinese pages side by side.
 
-If the entry is missing, check that the plugin is enabled, save your work, then quit and reopen the desktop app. Check the session suffix in the status bar before sending a task. If it shows 本地编辑 (local editing) or a different session, you can still edit and view history. Use the session link below to target a particular conversation.
+The host conversation takes priority. If the global panel supplies no conversation, an optional local JSON object in `.papersync-runtime/panel-connections.json` can map project IDs to thread IDs previously used for submissions from that paper. Opening the paper checks the connection without sending text. Click **连接 Codex** to retry. Verify the session suffix before submitting and keep the mapping private.
 
 ## Connect Codex
 

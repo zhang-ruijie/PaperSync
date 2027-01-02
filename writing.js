@@ -332,7 +332,7 @@
  }
  async function submitEnglish(){
   if(!await flush()||!visible())return
-  if(!bound)return showHelp()
+  if(!bound)return connectCodex()
   try{
    const data=await rpcDesk('get')
    if(data.rev!==rev||data.stamp!==state.stamp){await load();return note('草稿有更新，请重新核对',true)}
@@ -416,7 +416,7 @@
  }
  function showPrompt(action,selection=target,preset=''){
   if(!selection)return
-  if(action!=='note'&&!bound){dismiss();return showHelp()}
+  if(action!=='note'&&!bound){dismiss();return connectCodex()}
   const epoch=++requestEpoch
   const isNote=action==='note',ask=action==='ask'
   tools.hidden=true

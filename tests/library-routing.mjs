@@ -28,6 +28,7 @@ async function connect(thread) {
   for (const name of ['PAPER_TEST_FILE','PAPER_EN','PAPER_OUT','PAPER_SECTIONS','CODEX_APP_RUNTIME_CLI_PATH']) delete env[name]
   for (const name of ['PAPERSYNC_CODEX','PAPERSYNC_XELATEX','PAPERSYNC_PDFLATEX','PAPERSYNC_PYTHON'])
     env[name] = join(app,'disabled-for-test')
+  if(thread==='')env.PAPERSYNC_CODEX=process.execPath
   const child = spawn(process.execPath,['server.mjs'],{
     cwd:app,env,stdio:['pipe','pipe','inherit'],windowsHide:true,timeout:60000
   })
@@ -92,6 +93,26 @@ try {
   assert.equal((await empty.list()).papers.length,3)
   await empty.close()
   const second = await connect(thread), other = await connect(otherThread)
+  const panel = await connect('')
+  const runtime=join(app,'.papersync-runtime')
+  fs.mkdirSync(runtime,{recursive:true})
+  fs.writeFileSync(join(runtime,'panel-connections.json'),JSON.stringify({[a]:thread}))
+  assert.equal((await panel.request(a)).thread,null)
+  const job=join(folder(a),'submissions',randomUUID())
+  fs.mkdirSync(job,{recursive:true})
+  fs.writeFileSync(join(job,'thread'),thread)
+  // The synthetic CLI accepts only a capability check, never a queued message.
+  fs.writeFileSync(join(folder(a),'queue'),"if(process.argv.slice(2).join(' ')!=='--help')process.exit(1)")
+  assert.equal((await panel.request(a)).thread,thread)
+  assert.equal((await panel.request(a,{connectCodex:true})).thread,thread)
+  assert.equal((await panel.request(b)).thread,null)
+  assert.equal((await other.request(a)).thread,otherThread)
+  await panel.close()
+  fs.unlinkSync(join(job,'thread'))
+  fs.rmdirSync(job)
+  fs.unlinkSync(join(folder(a),'queue'))
+  fs.unlinkSync(join(runtime,'panel-connections.json'))
+  console.log('PASS pinned panel reconnect, submission provenance, thread priority and paper isolation')
   const list = await first.list()
   assert.deepEqual(list.papers.map(p=>p.id).sort(),['local',a,b].sort())
   assert(list.papers.every(p=>p.rev===0 && !('text' in p)))
