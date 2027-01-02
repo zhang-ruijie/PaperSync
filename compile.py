@@ -109,7 +109,10 @@ def build(text, src, out, extras):
             body = [image, caption] if kind == 'figure' else [caption, image]
             env = kind + '*' if name in wide else kind
             value = '\n'.join([r'\begin{' + env + r'}[htbp]\centering', *body, r'\end{' + env + '}'])
-            if name == 'figure-1.pdf' and chapter == 1 and first_slot is not None:
+            placement = layout.get('placements', {}).get(name)
+            if placement in ('!t', '!b', '!htbp', 'p', 'htbp'):
+                value = value.replace('[htbp]', '['+placement+']', 1)
+            elif name == 'figure-1.pdf' and chapter == 1 and first_slot is not None:
                 doc.insert(first_slot, value.replace('[htbp]', '[!t]', 1))
                 origins = {k + int(k >= first_slot): v for k, v in origins.items()}
                 origins[first_slot] = row

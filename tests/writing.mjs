@@ -23,7 +23,7 @@ async function boot(){
  const url=String(await Promise.race([once(child.stdout,'data'),once(child,'exit').then(()=>{throw Error('server start failed')})])).trim()
  assert(url.startsWith('http://127.0.0.1:'))
  const post=async(body={})=>{
-  const resp=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+  const resp=await fetch(url,{method:'POST',headers:{'content-type':'application/json',connection:'close'},body:JSON.stringify(body)})
   if(!resp.ok)throw Error((await resp.text()).slice(0,300))
   return resp.json()
  }
@@ -72,6 +72,24 @@ try{
  const [answer]=await b.desk('questions')
  assert.equal(answer.answer,'测试回答')
  assert.equal(answer.quote,ask.selection.parts[0].text)
+ assert.equal(answer.seen,false)
+ for(const operation of ['seen','resolve','reopen']){
+  await a.desk('discussion',{ids:[q.id],operation})
+  const [updated]=await b.desk('questions')
+  assert.equal(updated.seen,true)
+  assert.equal(updated.resolved,operation==='resolve')
+ }
+ await a.desk('queue',ask)
+ const secondRange={lang:'zh',parts:[{row:6,id:7,start:0,end:2,text:zh[6].slice(0,2)}]}
+ const list=await b.desk('queue',{selection:secondRange,message:'第二处'})
+ const ids=list.queue.map(t=>t.id)
+ assert.equal(ids.length,2)
+ const batch=await a.desk('batch',{ids})
+ const requested=read(job(batch.id)+'scope.json')
+ assert.equal(requested.selection.parts[0].segments.length,2)
+ assert.equal(requested.selection.parts[0].text,zh[6].slice(0,7))
+ await b({bridge:batch.id,rev:0,dismiss:true})
+ assert.equal((await a.desk('unqueue',{ids})).queue.length,0)
  const note=await b.desk('note',{selection:selection('en'),message:'测试批注'})
  assert.deepEqual((await a.desk('get')).notes,note.notes)
  const changed=selection('zh');changed.parts[0].text='错误选区'

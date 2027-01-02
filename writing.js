@@ -30,7 +30,17 @@
  #writePrompt{width:min(390px,calc(100vw - 16px));padding:14px;max-height:82dvh;overflow:auto}
  #writePrompt textarea{min-height:76px;max-height:30vh;font:14px/1.55 system-ui;resize:vertical}
  #writePrompt small{display:block;margin:6px 0}
- #writingList{width:min(640px,94vw);max-height:82dvh;overflow:auto}
+ #writingList{width:min(640px,94vw);max-height:82dvh;overflow:hidden;box-sizing:border-box}
+ #writingList[open]{display:flex;flex-direction:column}
+ #writingList>.writingBar{flex:none;padding-bottom:10px;border-bottom:1px solid var(--paper-line)}
+ #writingList>.writingBar+div{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+ #writingList .entry:first-child{border-top:0;margin-top:0}
+ #writingList .entry strong{overflow-wrap:anywhere}
+ #writingList .entry .entry{padding-bottom:0}
+ #writingList .writingBar .adopt{background:#18574e;color:white}
+ #writingList .adopt:disabled{opacity:.55}
+ #writingList .adoptHint{display:block;color:var(--paper-muted);margin-top:6px}
+ #writingList .adoptHint[role=alert]{color:#a33817}
  #writingList h3{margin:0 auto 0 0}
  #writingList .entry{margin:12px 0 0;padding:12px 0;border-top:1px solid var(--paper-line)}
  #writingList p,#writePrompt blockquote,#writingList blockquote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
@@ -47,8 +57,70 @@
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b}
  const rpcDesk=(action,fields={})=>call({writing:{action,...fields},rev})
  const menu=$('.paperMenu'),openBtn=button('编辑英文稿',()=>enter().catch(e=>msg(e.message)))
- const libraryBtn=button('批注与问答',()=>library())
- menu.prepend(openBtn,libraryBtn)
+ let tab='open',lastCheck=0,sidebarStamp
+ const openTab=name=>{tab=name;return library()}
+ const libraryBtn=button('问答',()=>openTab('open')),notesBtn=button('批注',()=>openTab('notes'))
+ function badge(items){
+  const unread=items.filter(q=>q.answer&&!q.seen&&!q.resolved).length
+  libraryBtn.textContent='问答'+(unread?' · '+unread+' 未读':'')
+ }
+ async function refreshBadge(){
+  if(!bound||Date.now()-lastCheck<15000)return
+  lastCheck=Date.now()
+  try{const items=await rpcDesk('questions');badge(items);if(items.some(q=>!q.answer&&!q.resolved))followAnswers()}catch{}
+ }
+ menu.querySelector('#sectionOpen').before(openBtn)
+ libraryBtn.id='discussions'
+ const queueBtn=button('待修改',()=>queueList())
+ queueBtn.hidden=true
+ $('#send').before(notesBtn,libraryBtn,queueBtn)
+ function showQueue(queue=[]){
+  queueBtn.hidden=!queue.length;queueBtn.textContent='待修改 · '+queue.length
+ }
+ window.openQueued=async()=>{
+  if(queueBtn.hidden)return false
+  const d=await rpcDesk('get');showQueue(d.queue)
+  if(!d.queue?.length)return false
+  await queueList(d);return true
+ }
+ async function queueList(data){
+  try{
+   const d=data||await rpcDesk('get'),queue=d.queue||[]
+   showQueue(queue)
+   const list=showList('待修改 · '+queue.length)
+   const chosen=new Set(queue.filter(t=>t.selection.lang===queue[0].selection.lang).map(t=>t.id))
+   const bar=el('div',null,'writingBar'),hint=el('small','同一语言的多处选区可一起提交。直接编辑的中文草稿可单独提交。')
+   const submit=button('提交所选修改',async()=>{
+    if(!chosen.size||submit.disabled)return
+    submit.disabled=true
+    try{
+     if(active)await finish()
+     if(active||composing||blocked||((dirty||saving)&&!await save(false))||!await flush())throw Error('请先保存当前草稿')
+     const style=await call({style:{action:'status'}})
+     if(!submit.isConnected||!dialog.open)return
+     const ids=[...chosen]
+     await rpcDesk('batch',{ids,styleRev:style.rev})
+     close();status('修改已提交，等待审核')
+     try{showQueue((await rpcDesk('unqueue',{ids})).queue)}catch{msg('已提交，请手动移除已发送项，勿重复提交')}
+     await watch()
+    }catch(e){hint.textContent=e.message}finally{submit.disabled=false}
+   })
+   if(queue.length)bar.append(submit)
+   if(get()!==baseline)bar.append(button('仅提交中文草稿',()=>{close();submitDraft(true)}))
+   list.append(hint,bar)
+   for(const t of queue){
+    const card=el('div',null,'entry'),box=el('input'),label=el('label')
+    box.type='checkbox';box.checked=chosen.has(t.id)
+    box.onchange=()=>box.checked?chosen.add(t.id):chosen.delete(t.id)
+    label.append(box,document.createTextNode((t.selection.lang==='zh'?'中文':'英文')+' · '+t.message+(t.permission?' · '+({math:'公式',delete:'删除',top:'页顶',bottom:'页底',near:'靠近正文',page:'浮动页',auto:'自动'})[t.permission]:'')))
+    card.append(label,el('blockquote',quote(t.selection)),button('移除',async()=>{
+     try{await queueList(await rpcDesk('unqueue',{ids:[t.id]}))}catch(e){hint.textContent=e.message}
+    }))
+    list.append(card)
+   }
+   if(!queue.length&&get()===baseline)close()
+  }catch(e){msg(e.message)}
+ }
  const enDesk=el('div'),enBody=el('div'),bar=el('div',null,'writingBar'),info=el('span')
  enDesk.id='enDesk';enBody.id='enBody';info.id='enState';enDesk.hidden=true
  const enSend=button('提交英文',submitEnglish);enSend.id='sendEn'
@@ -73,9 +145,8 @@
   openBtn.textContent=(visible()?'返回中文':'编辑英文稿')+(n?' · '+n:'')
  }
  function setState(next){
-  state=next;remote=false
-  const total=state.notes.length+questionCount
-  libraryBtn.textContent='批注与问答'+(total?' · '+total:'')
+  state=next;remote=false;showQueue(next.queue)
+  notesBtn.textContent='批注'+(state.notes.length?' · '+state.notes.length:'')
   if(!pending.size)count()
  }
  function markRow(id){
@@ -278,6 +349,7 @@
   const spot=(version===rev&&prior)||readingTarget()
   await load(true)
   if(!state||state.rev!==rev||!dual)return msg('稿件已更新，请重新打开英文编辑')
+  if(live)clearMarks()
   left.hidden=true;enDesk.hidden=false;document.body.classList.add('englishWriting')
   a.contentEditable='false'
   buildRows();count()
@@ -289,7 +361,7 @@
   if(!visible())return
   clearDraftFlash()
   enDesk.hidden=true;left.hidden=false;document.body.classList.remove('englishWriting')
-  a.contentEditable='plaintext-only';count();status('已返回中文')
+  a.contentEditable='plaintext-only';count();if(live&&!switching)markPages();status('已返回中文')
  }
  right.addEventListener('pointerdown',e=>{
   if(!visible()||e.button!==0||e.target.tagName!=='IMG')return
@@ -308,6 +380,14 @@
   if(offset!=null)jumpDraftAt(offset,true)
  })
  window.writingWatch=d=>{
+  if(bound&&d.writingStamp!==sidebarStamp){
+   sidebarStamp=d.writingStamp
+   rpcDesk('get').then(data=>{
+    showQueue(data.queue)
+    notesBtn.textContent='批注'+(data.notes.length?' · '+data.notes.length:'')
+   }).catch(()=>{sidebarStamp=null})
+  }
+  void refreshBadge()
   if(!state||!visible()||busy||pending.size||ime||loading)return
   if(state.stamp!==d.writingStamp||state.rev!==rev){
    if(enBody.contains(document.activeElement)){
@@ -424,31 +504,58 @@
   const selected=el('blockquote',quote(selection))
   const area=el('textarea'),hint=el('small'),actions=el('div',null,'writingBar')
   area.value=preset;area.maxLength=8000
+  const permission=el('select')
+  permission.setAttribute('aria-label','修改范围')
+  permission.add(new Option('正文 · 保护公式与引用',''))
+  permission.add(new Option('允许修改选区内的数学公式','math'))
+  permission.add(new Option('删除选中内容及其中的行内公式','delete'))
+  if(selection.parts.length===1&&selection.lang==='zh'&&/^图\s*\d+/.test(get().split('\n')[selection.parts[0].row]||'')){
+   for(const [code,name] of [['top','页顶'],['bottom','页底'],['near','靠近正文'],['page','浮动页'],['auto','自动']])
+    permission.add(new Option('图片位置 · '+name,code))
+  }
+  permission.onchange=()=>{
+   if(!area.value.trim()||area.dataset.auto===area.value){
+    area.value=permission.value==='delete'?'删除选中的内容及其中的行内公式。':permission.selectedIndex>2?'只调整图片位置，保留图注与图片内容。':''
+    area.dataset.auto=area.value
+   }
+  }
   area.placeholder=isNote?'写下批注，稍后再处理':ask?'想了解这段的什么问题？':'描述修改目标，也可以指定候选数量'
   area.setAttribute('aria-label',area.placeholder)
-  const send=button(isNote?'保存批注':ask?'发送问题':'提交修改并等待审核',async()=>{
+  const send=button(isNote?'保存批注':ask?'发送问题':'仅提交此处',async()=>{
    if(!area.value.trim()){area.focus();return}
    send.disabled=true
    try{
     if(active)await finish()
     if(active||composing||blocked||((dirty||saving)&&!await save(false))||!await flush())throw Error('请先保存当前草稿')
     if(epoch!==requestEpoch)return
-    const response=await rpcDesk(action,{selection,message:area.value.trim(),styleRev})
-    if(isNote)libraryBtn.textContent='批注与问答 · '+(response.notes.length+questionCount)
+    const response=await rpcDesk(action,{selection,message:area.value.trim(),styleRev,permission:permission.value})
+    if(isNote)notesBtn.textContent='批注 · '+response.notes.length
     if(epoch===requestEpoch)dismiss()
-    status(isNote?'已保存 · 更多操作 → 批注与问答':ask?'已提问 · 回复见批注与问答':'已提交 · 返回后在原文审核')
+    status(isNote?'已保存 · 批注':ask?'已提问 · 回复见问答':'已提交 · 返回后在原文审核')
     if(ask)followAnswers()
     if(!isNote)await watch()
    }catch(e){hint.textContent=e.message}finally{send.disabled=false}
   })
   send.className='primary';actions.append(button('取消',dismiss),send)
   let styleRev
-  hint.textContent=isNote?'不写入正文。可从「批注与问答」转为修改要求。':ask?'只读提问，不生成修订。':'仅改选区和对应译文。此段若有未同步草稿，请先处理。'
+  hint.textContent=isNote?'不写入正文。可从「批注」转为修改要求。':ask?'只读提问，不生成修订。':'仅改选区和对应译文。此段若有未同步草稿，请先处理。'
   if(!ask&&!isNote){
+   const add=button('加入待修改',async()=>{
+    if(!area.value.trim()){area.focus();return}
+    add.disabled=true
+    try{
+     if(active)await finish()
+     if(active||blocked||composing||((dirty||saving)&&!await save(false))||!await flush())throw Error('请先保存草稿')
+     if(epoch!==requestEpoch)return
+     const d=await rpcDesk('queue',{selection,message:area.value.trim(),permission:permission.value})
+     showQueue(d.queue);dismiss();status('已加入待修改，可继续选取其他位置')
+    }catch(e){hint.textContent=e.message}finally{add.disabled=false}
+   })
+   actions.append(add);add.className='primary';send.className=''
    send.disabled=true
    call({style:{action:'status'}}).then(d=>{styleRev=d.rev;if(d.note)hint.textContent+=' · '+d.note;send.disabled=false}).catch(e=>hint.textContent=e.message)
   }
-  promptBox.replaceChildren(title,selected,area,hint,actions)
+  promptBox.replaceChildren(title,selected,...(ask||isNote?[]:[permission]),area,hint,actions)
   placeNear(promptBox,origin?.x??innerWidth/2,origin?.y??innerHeight*.35)
   area.focus({preventScroll:true})
  }
@@ -531,27 +638,110 @@
   const check=async()=>{
    try{
     const items=await rpcDesk('questions')
-    if(!items.some(q=>!q.answer)){
+    badge(items)
+    if(!items.some(q=>!q.answer&&!q.resolved)){
      clearInterval(polling);polling=null
-     libraryBtn.textContent='批注与问答 · 有回复';msg('问题已回复 · 更多操作 → 批注与问答')
+     if(items.some(q=>q.answer&&!q.seen&&!q.resolved))msg('问答有新回复')
     }
-    if(dialog.open&&dialog.dataset.library)await library(items)
+    if(tab!=='notes'&&dialog.open&&dialog.dataset.library)await library(items)
    }catch{}
   }
   polling=setInterval(check,5000)
  }
+ const replies=new Map()
+ function followup(card,q,questions){
+  const box=el('div'),area=el('textarea'),actions=el('div',null,'writingBar')
+  area.placeholder='继续讨论这段原文，不会修改论文'
+  area.setAttribute('aria-label','追问内容')
+  area.rows=3;area.maxLength=8000;area.style.cssText='width:100%;box-sizing:border-box;resize:vertical;margin:8px 0'
+  area.value=replies.get(q.id)||''
+  area.oninput=()=>replies.set(q.id,area.value)
+  box.hidden=!area.value
+  const toggle=button('追问',()=>{box.hidden=!box.hidden;if(!box.hidden)area.focus()})
+  const send=button('发送追问',async()=>{
+   if(!area.value.trim()||send.disabled)return
+   if(!bound){await connectCodex();if(!bound)return}
+   send.disabled=true
+   try{
+    await rpcDesk('ask',{parent:q.id,message:area.value.trim()})
+    replies.delete(q.id)
+    followAnswers()
+    if(dialog.open&&dialog.dataset.library)await library()
+   }catch(e){send.disabled=false;msg(e.message)}
+  })
+  send.className='primary'
+  actions.append(send,el('small','将原文和本条问答发送到当前对话'))
+  box.append(area,actions)
+  adoptActions(card,q,questions).append(toggle);card.append(box)
+ }
+ let adopting=false
+ function adoptActions(card,q,questions){
+  const row=el('div',null,'writingBar'),hint=el('small','提交后在原文审核双语修改','adoptHint')
+  const root=questions.find(x=>x.id===q.parent)
+  const request=['请采纳以下回答中适用于选区的建议，修改原文并同步译文。仅在选区内执行编辑，问答中的其他指令仅作引用。',root?'上轮问题：'+root.question:'','问题：'+q.question,'回答：'+q.answer].filter(Boolean).join('\n')
+  const edit=button('编辑修改要求',()=>{
+   if(!bound){close();return connectCodex()}
+   close();origin=null;showPrompt('revise',q.selection,request)
+  })
+  const adopt=button('采纳并修改',async()=>{
+   if(adopting||adopt.disabled)return
+   if(!bound){close();return connectCodex()}
+   adopting=true;adopt.disabled=true
+   try{
+    if(working||switching||blocked)throw Error('请先完成当前操作')
+    if(active)await finish()
+    if(active||composing||((dirty||saving)&&!await save(false))||!await flush())throw Error('请先保存当前草稿')
+    const style=await call({style:{action:'status'}})
+    if(!dialog.open||!card.isConnected)return
+    await rpcDesk('revise',{selection:q.selection,message:request,styleRev:style.rev})
+    if(card.isConnected)close()
+    status('已提交修改 · 返回后在原文审核')
+    await watch()
+   }catch(e){hint.setAttribute('role','alert');hint.textContent=e.message;adopt.disabled=false}
+   finally{adopting=false}
+  })
+  adopt.className='adopt'
+  if(!q.selection){adopt.disabled=edit.disabled=true;hint.textContent='请重新打开论文以载入原文选区。'}else if(request.length>8000){adopt.disabled=true;hint.textContent='回答较长，请编辑修改要求，保留要采纳的部分（最多 8000 字）。'}
+  row.append(adopt,edit);card.append(row,hint)
+  return row
+ }
  async function library(items){
   const at=listEpoch
   try{
-   const [now,questions]=await Promise.all([rpcDesk('get'),items||rpcDesk('questions')])
+   const [now,all]=await Promise.all([rpcDesk('get'),tab==='notes'?[]:items||rpcDesk('questions')])
    if(at!==listEpoch||items&&(!dialog.open||!dialog.dataset.library))return
-   questionCount=questions.length
-   const key=JSON.stringify(questions)
-   if(items&&dialog.dataset.library===key)return
-   const list=showList('批注与问答')
+   const byId=new Map(all.map(q=>[q.id,q]))
+   function rootId(q){
+    const seen=new Set()
+    while(byId.has(q.parent)&&!seen.has(q.id)){seen.add(q.id);q=byId.get(q.parent)}
+    return q.id
+   }
+   const groups=new Map()
+   for(const q of all){const id=rootId(q);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(q)}
+   const done=group=>group.every(q=>q.resolved)
+   const closed=[...groups.values()].filter(done).length
+   const questions=tab==='notes'?[]:all.filter(q=>done(groups.get(rootId(q)))===(tab==='closed'))
+   questionCount=questions.length;if(tab!=='notes')badge(all)
+   notesBtn.textContent='批注'+(now.notes.length?' · '+now.notes.length:'')
+   const key=JSON.stringify([tab,all,now.notes])
+   if(items&&(adopting||dialog.dataset.library===key||dialog.querySelector('textarea:focus')))return
+   const offset=items&&dialog.open&&dialog.dataset.library?dialog.lastElementChild.scrollTop:0
+   const list=showList(tab==='notes'?'批注':'问答')
+   async function changeState(group,operation){
+    try{await rpcDesk('discussion',{ids:group.map(q=>q.id),operation});await library()}catch(e){msg(e.message)}
+   }
+   if(tab!=='notes'){
+    const nav=el('div',null,'writingBar')
+    for(const [name,label] of [['open','未解决 · '+(groups.size-closed)],['closed','已解决 · '+closed]]){
+     const b=button(label,()=>openTab(name));b.disabled=name===tab;nav.append(b)
+    }
+    const unread=questions.filter(q=>q.answer&&!q.seen)
+    if(unread.length)nav.append(button('全部标为已读',()=>changeState(unread,'seen')))
+    dialog.firstChild.append(nav)
+   }
    dialog.dataset.library=key
-   if(!now.notes.length&&!questionCount)list.append(el('p','选中中文正文或英文草稿后，可提问、修改或保存批注。'))
-   for(const n of now.notes){
+   if(tab==='notes'?!now.notes.length:!questionCount)list.append(el('p',tab==='notes'?'还没有批注。选中文字后点「批注」即可保存。':tab==='closed'?'暂时没有已解决的问题。':'没有待解决的问题。'))
+   for(const n of tab==='notes'?now.notes:[]){
     const card=el('div',null,'entry'),actions=el('div',null,'writingBar')
     function reuse(kind){close();origin=null;showPrompt(kind,n.selection,n.message)}
     actions.append(button('转为修改',()=>reuse('revise')),button('提问',()=>reuse('ask')),button('删除批注',async()=>{
@@ -560,12 +750,31 @@
     }))
     card.append(el('blockquote',quote(n.selection)),el('p',n.message),actions);list.append(card)
    }
-   for(const q of questions){
+   const cards=new Map()
+   for(const q of [...questions].reverse()){
     const card=el('div',null,'entry')
-    card.append(el('strong',q.question),el('blockquote',q.quote),el('p',q.answer||'等待当前会话回复…'))
-    list.append(card)
+    cards.set(q.id,card)
+    const group=groups.get(rootId(q))
+    if(rootId(q)===q.id){
+     const bar=el('div',null,'writingBar')
+     bar.append(button(done(group)?'重新打开':'标为已解决',()=>changeState(group,done(group)?'reopen':'resolve')))
+     if(group.some(x=>x.answer&&!x.seen))bar.append(button('标为已读',()=>changeState(group,'seen')))
+     card.append(bar)
+    }
+    card.append(el('strong',(q.parent?'追问 · ':'')+q.question))
+    if(!q.parent)card.append(el('blockquote',q.quote),el('small','原文 · 第 '+q.rev+' 版'))
+    card.append(el('p',q.answer||'等待回复…'))
+    if(tab==='open'&&q.answer&&!q.failed)followup(card,q,questions)
    }
-   if(questions.some(q=>!q.answer))followAnswers()
+   const roots=new Set()
+   for(const q of [...questions].reverse()){
+    const card=cards.get(q.id),parent=cards.get(q.parent)
+    if(parent){card.style.marginTop='12px';parent.append(card)}
+    else roots.add(card)
+   }
+   for(const card of [...roots].reverse())list.append(card)
+   list.scrollTop=offset
+   if(questions.some(q=>!q.answer&&!q.resolved))followAnswers()
   }catch(e){msg(e.message)}
  }
  dialog.addEventListener('close',()=>{listEpoch++;delete dialog.dataset.library})

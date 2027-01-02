@@ -372,6 +372,7 @@ function plan(rev){
 
  requireOwner()
  if(activeJob())throw Error('已有提交正在处理')
+ if(pendingBridge().some(o=>!o.error&&o.scope.type==='text'))throw Error('请先处理对话建议，中文草稿会保留')
  const d=read()
  if(rev!==d.rev)throw Error('其他窗口已更新，请重新核对')
  const id=randomUUID(),dir=jobs+id
@@ -381,6 +382,7 @@ function plan(rev){
 }
 function start(id,auto,recover=false,replace,options={}){
  requireOwner()
+ if(!recover&&pendingBridge().some(o=>!o.error&&o.scope.type==='text'))throw Error('请先处理对话建议')
  if(!recover&&activeJob())throw Error('已在原会话排队，请勿重复提交')
  if(!recover&&task?.phase==='ready'&&(replace?.id!==task.id||replace?.rev!==task.rev||replace?.pickRev!==(task.pickRev||0)))throw Error('仍有待审建议，请先核对后再提交')
  if(typeof id!=='string'||!/^[0-9a-f-]{36}$/.test(id))throw Error('请重新提交')
@@ -647,7 +649,7 @@ async function web(b){
   try{return JSON.parse((await proc).stdout)}catch(e){throw Error(e.stderr?.trim().slice(0,200)||'无法读取写作参考')}
  }
  if(b.writing){
-  if(['translate','revise'].includes(b.writing.action))return withReview(()=>bridge(b))
+  if(['translate','revise','batch'].includes(b.writing.action))return withReview(()=>bridge(b))
   return desk.update({...b.writing,rev:b.rev})
  }
  if(b.section||b.bridge)return (b.accept||b.inline||b.dismiss)?withReview(()=>bridge(b)):bridge(b)

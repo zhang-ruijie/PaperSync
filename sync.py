@@ -38,11 +38,72 @@ def original_line(source, i, rows=None):
  f,l=rows[i]
  return (source/f).read_bytes().decode('utf-8').splitlines()[l-1]
 
+
+def selected_heading_delete(scope,c,parts):
+ # Only the outer heading may disappear. Never exempt nested TeX or math.
+ if not scope or scope.get('type')!='text' or len(parts)!=1:return False
+ part=parts[0]
+ if part.get('action')!='delete' or part['original']!=c['english']:return False
+ if not re.fullmatch(r'\\(?:subsection|subsubsection)\*?\{[^\\{}$%#&^_~\r\n]+\}',c['english']):return False
+ from boundaries import selection
+ span=selection(scope,c)
+ return bool(span and span[1:]==('','') and all(
+  v['english']==v['chinese']=='' for v in [part,*part['alternatives']]))
+
 def check_markup(before,after):
  def protected(s):
   return re.findall(r'\\(?:[a-zA-Z]*cite\w*|[a-zA-Z]*ref|label|url|input|includegraphics|begin|end)\*?\s*(?:\[[^\]]*\]\s*)*\{[^}]+\}|\\\(.*?\\\)|\\[a-zA-Z]+|\\.|\$(?:\\.|[^$\\])*\$|[{}%#&$]',s)
  if protected(after)!=protected(before) or '^^' in after or re.search(r'\\(?:input|write|open|read|special|def|catcode|csname|include)',after):
   raise ValueError('LaTeX 命令、引用或公式发生变化，停止写入')
+
+
+# A reviewed deletion may consume inline notation, never references or arbitrary TeX.
+_INLINE = re.compile(r'\$(?:\\.|[^$\\\n])+\$|\\\(.+?\\\)')
+_MATH_COMMANDS=set(('frac dfrac tfrac sqrt left right sum prod int lim log exp ln min max mathcal mathbb '
+ 'mathrm mathbf mathit boldsymbol operatorname text overline bar hat tilde vec dot ddot '
+ 'alpha beta gamma delta epsilon varepsilon theta lambda mu pi rho sigma tau phi omega Delta Sigma '
+ 'ell in notin le leq ge geq neq approx equiv to mapsto mid cdot times pm div infty '
+ 'quad qquad big Big bigl bigr Bigl Bigr partial nabla vert Vert lvert rvert lVert rVert '
+ 'dots cdots ldots subset subseteq cup cap forall exists').split())
+
+def safe_math(expr):
+ if not expr.strip() or any(k in expr for k in ('^^','%','#','$','\n','\r','\0')):return False
+ plain=re.sub(r'\\(?:[A-Za-z]+|[,;!:\{\}| \\])',lambda m:'' if (len(m[0])==2 and not m[0][1].isalpha()) or m[0][1:] in _MATH_COMMANDS else '\\',expr)
+ if '\\' in plain or not re.fullmatch(r'[\w\s+\-=/.,:;!?<>()\[\]{}^|*~&]+',plain or ' '):return False
+ depth=0
+ for c in plain:
+  depth+=(c=='{')-(c=='}')
+  if depth<0:return False
+ return depth==0
+
+def math_plain(text):
+ def strip(m):
+  raw=m[0]
+  expr=raw[1:-1] if raw.startswith('$') else raw[2:-2]
+  if '&' in expr or not safe_math(expr):raise ValueError('不支持此数学命令')
+  return ''
+ return _INLINE.sub(strip,text)
+
+def reviewed_markup(before,after,delete=False,math=False):
+ try:return check_markup(before,after)
+ except ValueError:
+  if not (delete or math):raise
+ if math and not ('$' in before or r'\(' in before) and re.search(r'[_^=]',before):
+  if (safe_math(before) and safe_math(after) and before.count('&')==after.count('&')
+      and before.count(r'\\')==after.count(r'\\')):return
+ check_markup(math_plain(before),math_plain(after))
+ if delete and not math and after:raise ValueError('仅授权删除')
+
+def math_permission(scope,c,part):
+ if not (job/'v3').exists():return False,False
+ if scope:
+  if not scope.get('selection'):return False,False
+  intent=scope.get('permissions',{}).get(str(c['id']),{})
+  instruction=scope.get('instruction','') if len(scope['ids'])==1 else ''
+  return bool(intent.get('delete') or re.match(r'^(?:请)?(?:删除|删掉|删去)',instruction)),bool(intent.get('math'))
+ delta=''.join(part['draft'][i:j] for op,_,_,i,j in difflib.SequenceMatcher(None,part['before'],part['draft'],autojunk=False).get_opcodes() if op!='equal')
+ return (not part['draft'].strip() or bool(re.search(r'删掉|删除|删去|去掉|移除',delta))),False
+
 
 BREAK='⟦P⟧'
 
@@ -144,6 +205,51 @@ def verify_layout(c,text):
    old=re.sub(r'(?<= )\\paragraph\{[^{}]*\}\s*','',old)
   check_markup(old,part)
 
+
+def place_figure(target,i,caption,placement):
+ from hashlib import sha256
+ from latex_source import child
+ spec={'top':'!t','bottom':'!b','near':'!htbp','page':'p','auto':'htbp'}[placement]
+ number=re.match(r'^图\s*([1-9]\d*)(?!\d)',caption)
+ if not number:raise ValueError('请在图片图注中选择图片位置')
+ rows=mapping(target)
+ info=read(target/'mapping.json')
+ name,line=rows[i]
+ path=child(target,name)
+ raw=path.read_bytes().decode('utf-8')
+ if isinstance(rows,NativeRows):
+  row=info['rows'][i-1]
+  if row['kind']!='caption':raise ValueError('所选内容不是图注')
+  pos=row['start']
+ else:
+  pos=sum(map(len,raw.splitlines(keepends=True)[:line-1]))
+ if not raw[pos:].lstrip().startswith(r'\caption{'):raise ValueError('无法确认图片图注')
+ pattern=r'(?m)^[ \t]*\\(begin|end)\{(figure\*?|table\*?)\}(\[[!htbpH]+\])?'
+ marks=list(re.finditer(pattern,raw))
+ before=[m for m in marks if m.start()<pos]
+ after=[m for m in marks if m.start()>pos]
+ if not before or not after:raise ValueError('未找到完整图片环境')
+ start,end=before[-1],after[0]
+ if (start[1]!='begin' or end[1]!='end' or not start[2].startswith('figure') or
+     start[2]!=end[2] or raw[start.end():end.start()].count(r'\caption{')!=1 or
+     (not start[3] and raw[start.end():].lstrip().startswith('['))):
+  raise ValueError('图片环境不明确，无法单独调整')
+ if start[2]=='figure*' and placement=='bottom':raise ValueError('跨栏图不支持页底，请选页顶或浮动页')
+ lo=start.start(3) if start[3] else start.end()
+ text=raw[:lo]+'['+spec+']'+raw[start.end():]
+ if isinstance(rows,NativeRows):
+  delta=len(text)-len(raw)
+  for record in info['rows']:
+   if record.get('file')!=name or 'start' not in record:continue
+   if record['start']>=start.end():
+    record['start']+=delta;record['end']+=delta
+   elif record['end']>lo:raise ValueError('图片位置与原文映射重叠')
+  info['sourceHashes'][name]=sha256(text.encode()).hexdigest()
+ info.setdefault('previewLayout',{}).setdefault('placements',{})['figure-'+number[1]+'.pdf']=spec
+ path.write_bytes(text.encode())
+ dump(target/'mapping.json',info)
+ mapping(target)
+
 def apply():
  changes=read(job/'changes.json');d=read(job/'draft.json')
  scoped=(job/'scope.json').exists()
@@ -171,7 +277,7 @@ def apply():
  else:answer=read(job/'reply.json')['edits']
  if sorted(e['id'] for e in answer)!=[c['id'] for c in changes]:raise ValueError('返回段落与提交范围不符')
  target=job/'english';copy_source(template,target)
- native=isinstance(m,NativeRows);patches={}
+ native=isinstance(m,NativeRows);patches={};placements=[]
  for c in changes:
   i=c['id'];e=next(x for x in answer if x['id']==i)
   row=c['draftRow'] if scoped else i-1
@@ -188,13 +294,18 @@ def apply():
   if c['before']!='\n'.join(base[i-1:i-1+n]):
    raise ValueError('中文基稿已变化')
   parts=checked(c,e['sentences']);rows.extend(parts)
+  scope=read(job/'scope.json') if scoped else None
   if scoped:
    from boundaries import validate
-   validate(read(job/'scope.json'),c,parts)
+   validate(scope,c,parts)
+  heading_delete=selected_heading_delete(scope,c,parts)
   for part in parts:
    for version in [part,*part['alternatives']]:
     if i in orders:verify_layout(c,version['english'])
-    else:check_markup(part['original'],version['english'])
+    elif not heading_delete:
+     allow_delete,allow_math=math_permission(scope,c,part)
+     deleting=allow_delete and part.get('action')=='delete' and version['english']==version['chinese']==''
+     reviewed_markup(part['original'],version['english'],deleting,allow_math)
   if c.get('needsReview'):
    for part in parts:part['needsReview']=True
   if sys.argv[1]!='select':choices.update({p['key']:'accept' for p in parts})
@@ -220,6 +331,9 @@ def apply():
    base[row]=updated.replace(BREAK,'\n')
    removed.update(range(row+1,row+n))
    continue
+  placement=(scope or {}).get('permissions',{}).get(str(i),{}).get('placement')
+  if placement and choices.get(parts[0]['key'],'wait') not in ('wait','undo'):
+   placements.append((i,c['before'],placement))
   base[i-1]=updated
   offset=0
   for u in parts:
@@ -230,7 +344,17 @@ def apply():
     new=u['before'] if decision=='undo' else selected(u,decision)['chinese']
     offset+=len(new)-len(u['draft'])
   if src.rstrip('\r\n')!=c['english'] or any(x in en for x in '\r\n\0'):raise ValueError('原文已变化或输出包含多段')
-  check_markup(c['english'],en)
+  if not (heading_delete and en==cn==updated==''):
+   # Rebuild the protected baseline without only the approved deleted sentences.
+   expected=c['sentences'].copy()
+   math_edit=False
+   for part in reversed(parts):
+    if choices.get(part['key'],'wait') in ('wait','undo'):continue
+    allow_delete,allow_math=math_permission(scope,c,part)
+    math_edit|=allow_math
+    if allow_delete and part.get('action')=='delete':
+     expected[part['start']:part['end']]=[]
+   reviewed_markup(''.join(expected),en,math=math_edit)
   if native:patches[i]=en
   else:
    lines[l-1]=(en+src[len(c['english']):]).encode();p.write_bytes(b''.join(lines))
@@ -250,6 +374,7 @@ def apply():
   base=[s for k,s in enumerate(base) if k not in removed]
   if len(mapping(target))!=len(m)+sum(len(ps)-n for n,ps in layouts.values()):raise ValueError('映射数量异常')
  if native and not layouts:m.patch_copy(target,patches)
+ for args in placements:place_figure(target,*args)
  review_offsets(changes,rows,output if sys.argv[1]=='select' else blocks)
  zh=[s for block in output for s in block]
  dump(job/'candidate.json',{'text':'\n'.join(zh),'baseline':'\n'.join(base),'needsReview':any(c.get('needsReview') for c in changes),'edits':rows})

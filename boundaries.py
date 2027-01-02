@@ -37,6 +37,24 @@ def validate(scope, change, parts):
                 lang, prefix, suffix = selected
                 text = en if lang == 'en' else zh
                 original = change['english' if lang == 'en' else 'before']
+                if scope.get('permissions',{}).get(str(change['id']),{}).get('placement'):
+                    if len(parts)!=1 or zh!=change['before'] or en!=change['english']:
+                        raise ValueError('图片位置调整必须保留中英文图注')
+                    continue
                 if (text == original or len(text) < len(prefix)+len(suffix)
                         or not text.startswith(prefix) or not text.endswith(suffix)):
                     raise ValueError('候选未修改选区或改动了选区外的文字，已停止')
+
+                # A batch can include several separate selections on one row.
+                item = next(p for p in scope['selection']['parts'] if p['id']==change['id'])
+                raw = original.encode('utf-16-le')
+                cursor = item['start']
+                at = len(prefix)
+                for segment in sorted(item.get('segments',[]), key=lambda p:p['start']):
+                    if segment['start']>cursor:
+                        gap = raw[2*cursor:2*segment['start']].decode('utf-16-le')
+                        found = text.find(gap,at,len(text)-len(suffix))
+                        if found<0:
+                            raise ValueError('候选改动了两个选区之间的文字')
+                        at = found+len(gap)
+                    cursor = max(cursor,segment['end'])

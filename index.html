@@ -25,7 +25,11 @@
 .pair .old{color:#59655f}.pair .new{background:#e8f6ef;border-radius:6px}
 .pair .draft{color:#805421}.pair small{padding-top:2px}
 @media(max-width:680px){#reviewStrip{width:100%}#bubble{font-size:13px}#bubble .tabs button{padding:5px 1px}}
-#batchBox{max-width:760px;width:94vw;padding:18px}#batchBox p{color:#5c7068;line-height:1.55}#batchBox textarea{font:15px/1.5 system-ui}#hits{max-height:40vh;overflow:auto;margin:12px 0}#hits label{display:block;padding:10px 4px;border-top:1px solid #d6e1dc;line-height:1.7;cursor:pointer}#hits input{accent-color:#156752;margin-right:8px}#hits del{background:#f9e7dc;margin:0 4px}#hits ins{background:#cfeddf;text-decoration:none}.batchRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#filterBatch{max-width:230px}#reviewStrip select{font-size:12px;padding:5px}#reviewStrip{padding:2px 0}#batchCount{font-size:13px}</style>
+#batchBox{max-width:760px;width:94vw;padding:18px}#batchBox p{color:#5c7068;line-height:1.55}#batchBox textarea{font:15px/1.5 system-ui}#hits{max-height:40vh;overflow:auto;margin:12px 0}#hits label{display:block;padding:10px 4px;border-top:1px solid #d6e1dc;line-height:1.7;cursor:pointer}#hits input{accent-color:#156752;margin-right:8px}#hits del{background:#f9e7dc;margin:0 4px}#hits ins{background:#cfeddf;text-decoration:none}.batchRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#filterBatch{max-width:230px}#reviewStrip select{font-size:12px;padding:5px}#reviewStrip{padding:2px 0}#batchCount{font-size:13px}::highlight(ps-pending){background:#ffe49a}::highlight(ps-accepted){background:#bcf1d7}::highlight(ps-skipped){background:#e0e3ea}
+.editPin{position:fixed;z-index:6;background:#fff0c2;color:#764800;border:1px solid #d6a643;border-radius:6px;font:600 12px system-ui;padding:0;min-width:22px;height:22px}
+.editPin[data-choice=accepted]{background:#bcf1d7;color:#164d3b;border-color:#67a88f}
+.editPin[data-choice=skipped]{background:#e0e3ea;color:#444;border-color:#999}
+</style>
 <header><button id="paperSwitch" title="返回论文库" aria-label="返回论文库，切换论文"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M3 3v14M7 3v14M11 4l4 13M3 6h4"/></svg><span>论文库</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></button><output>正在加载…</output><select aria-label="跳转章节"><option value="0">目录</option></select><button data-mode="edit" aria-pressed="true">自适应编辑</button><button data-mode="cn">编译预览</button><button id="compare" aria-pressed="false">左右对照</button><button data-mode="en">英文原稿</button><button id="save" disabled>保存</button><button id="send" disabled>提交给 Codex</button><button id="result" hidden></button><button id="figNew" hidden>对话换图</button><button id="batchOpen">批量校对</button><button id="history">历史</button><small id="online"></small><div id="reviewStrip" hidden><span id="reviewStats" aria-live="polite"></span><button id="reviewNotice" hidden></button><select id="missingMarks" aria-label="未定位的修改" hidden></select><button id="backMark">上一段</button><button id="nextMark">下一段</button><select id="scope" aria-label="批量范围"></select><select id="pickVersion" aria-label="批量方案"><option value="fill">未选项采用首选</option><option value="accept">全部采用首选</option><option value="reset">清除选择</option></select><button id="pickScope">批量选择</button><button id="undoBulk" hidden>撤销批选</button><button id="commit">应用所选</button></div></header>
 <div id="workspace"><section id="left" hidden></section><main><article aria-label="中文草稿" spellcheck="false"></article></main><section id="right" hidden></section></div>
 <textarea hidden spellcheck="false" id="line" aria-label="中文正文"></textarea>
@@ -863,7 +867,57 @@ async function choose(next,bulk=false){
  }
 }
 function hidePop(){pop.hidden=true;pointer=null;document.querySelectorAll('.ink.focus').forEach(n=>n.classList.remove('focus'))}
+let editPins=[],editIndex=-1
+function adaptiveMarks(){
+ observed=main;strip.hidden=false
+ for(const id of ['backMark','nextMark','scope','pickVersion','pickScope'])$('#'+id).hidden=live.edits.length<2
+ rebuildScope()
+ const text=get(),lost=[]
+ for(const e of live.edits){
+  const needle=e.anchor??e.draft??''
+  let pos=e.offset
+  if(!Number.isSafeInteger(pos)){
+   const lines=text.split('\n'),row=lines[e.id-1]||''
+   pos=lines.slice(0,e.id-1).reduce((v,l)=>v+l.length+1,0)+Array.from(row).slice(0,e.position||0).join('').length
+  }
+  const start=caretFor(pos),end=caretFor(pos+needle.length)
+  if(pos<0||!start||!end||!text.startsWith(needle,pos)){lost.push(e);continue}
+  const range=new Range();range.setStart(...start);range.setEnd(...end)
+  const pin=document.createElement('button')
+  pin.className='editPin';pin.dataset.key=e.key
+  pin.title='审核 · '+(needle||e.before||'删除').slice(0,60)
+  pin.setAttribute('aria-label',pin.title)
+  pin.onclick=()=>{editIndex=editPins.findIndex(x=>x.pin===pin);followEnglish(e.id,pos);showPick(e,false,pin)}
+  document.body.append(pin);editPins.push({pin,range,pos,e})
+ }
+ editPins.sort((x,y)=>x.pos-y.pos)
+ const missing=$('#missingMarks');missing.hidden=!lost.length
+ missing.replaceChildren(new Option('未定位 '+lost.length+' 处',''))
+ lost.forEach((e,i)=>missing.add(new Option((e.before||e.draft||e.goal||'修改').slice(0,20),i)))
+ missing.onchange=()=>{if(missing.value!==''){showPick(lost[+missing.value],false,missing);missing.selectedIndex=0}}
+ main.addEventListener('scroll',positionEditor,{passive:true})
+ pageWatch=new ResizeObserver(positionEditor);pageWatch.observe(a);pageWatch.observe(main)
+ positionEditor();updateMarks()
+}
+function positionEditor(){
+ const view=main.getBoundingClientRect(),left=Math.max(view.left+2,a.getBoundingClientRect().left-30)
+ let last=-Infinity
+ for(const {range,pin} of editPins){
+  const rects=range.getClientRects()
+  const r=Array.from(rects).find(t=>t.bottom>=view.top&&t.top<=view.bottom)||rects[0]||range.startContainer.parentElement.getBoundingClientRect()
+  pin.hidden=r.top<view.top-4||r.top>view.bottom-22
+  if(pin.hidden)continue
+  const y=Math.max(last+23,r.top)
+  pin.style.top=Math.min(y,view.bottom-23)+'px';pin.style.left=left+'px';last=y
+ }
+ if(pointer?.node?.hidden)hidePop()
+ else place()
+}
 function clearMarks(){
+ main.removeEventListener('scroll',positionEditor)
+ for(const {pin} of editPins)pin.remove()
+ editPins=[];editIndex=-1
+ for(const key of ['pending','accepted','skipped'])globalThis.CSS?.highlights?.delete('ps-'+key)
  hidePop();pageWatch?.disconnect();pageWatch=null
  right.querySelectorAll('.ink,.paraPin').forEach(n=>n.remove())
  observed?.removeEventListener('scroll',place)
@@ -993,6 +1047,14 @@ $('#writeBatch').onclick=async()=>{
 $('#closeBatch').onclick=()=>bulk.close()
 
 function updateMarks(){
+ const ranges={pending:[],accepted:[],skipped:[]}
+ editPins.forEach(({pin,range,e},i)=>{
+  const v=selection[e.key],key=!v||v==='wait'?'pending':v==='undo'?'skipped':'accepted'
+  ranges[key].push(range);pin.dataset.choice=key
+  pin.textContent=key==='accepted'?'✓':key==='skipped'?'↶':String(i+1)
+ })
+ if(editPins.length&&globalThis.CSS?.highlights&&window.Highlight)
+  for(const [key,items] of Object.entries(ranges))CSS.highlights.set('ps-'+key,new Highlight(...items))
  let picked=0,undo=0,deferred=0
  for(const e of live.edits){if(selection[e.key]==='wait')deferred++;else if(selection[e.key]==='undo')undo++;else if(opt(e,selection[e.key]))picked++}
  for(const n of right.querySelectorAll('.ink')){
@@ -1143,7 +1205,7 @@ window.addEventListener('resize',()=>place())
 function place(){
  if(!pointer||pop.hidden)return
  if(pointer.manual){moveBubble(pop.offsetLeft,pop.offsetTop);return}
- const r=pointer.node.getBoundingClientRect(),b=right.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight
+ const r=pointer.node.getBoundingClientRect(),b=(mode==='edit'?main:right).getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight
  if(pointer.node.id!=='missingMarks'&&(r.bottom<b.top||r.top>b.bottom)){hidePop();return}
  const targets=[...right.querySelectorAll('.ink')].filter(n=>groupOf(pointer.e).some(e=>e.key===n.dataset.key)).map(n=>n.getBoundingClientRect()).filter(t=>t.bottom>b.top&&t.top<b.bottom)
  const first=Math.min(r.left,...targets.map(t=>t.left)),last=Math.max(r.right,...targets.map(t=>t.right))
@@ -1155,6 +1217,8 @@ function place(){
 }
 function markPages(){
  clearMarks()
+ if(document.body.classList.contains('englishWriting'))return
+ if(live&&mode==='edit'&&live.rev===rev&&!dirty)return adaptiveMarks()
  if(!live||mode!=='cn'||!cache||cache.text!==get()||live.rev!==rev||dirty)return
  const pages=right.lastChild,imgs=[...pages.querySelectorAll('img')],segments=[]
  observed=pages;strip.hidden=false;
@@ -1233,6 +1297,11 @@ function markPages(){
  if(missing.length)msg('部分改动没有对应的排版字符，可从「未定位」查看')
 }
 function goMark(delta=1,first=false){
+ if(editPins.length){
+  editIndex=first?0:(editIndex+delta+editPins.length)%editPins.length
+  const {pos,pin}=editPins[editIndex]
+  hidePop();editorReveal({offset:pos,y:main.clientHeight*.3});positionEditor();pin.click();return
+ }
  const pins=[...right.querySelectorAll('.ink')].filter((n,i,arr)=>arr.findIndex(k=>k.dataset.group===n.dataset.group)===i)
  if(!pins.length)return
  const p=right.lastChild,threshold=p.scrollTop+p.clientHeight*.3
@@ -1252,7 +1321,7 @@ function loadReview(j){
   live=j;selection={...j.picks};updateMarks()
   if(changes.length&&!dirty)msg('已同步另一窗口的 '+changes.length+' 处审核选择')
  }
- if(j&&mode==='cn'&&(!same||observed!==right.lastChild))markPages()
+ if(j&&mode!=='en'&&(!same||observed!==(mode==='edit'?main:right.lastChild)))markPages()
 }
 $('#reviewNotice').onclick=()=>{
  if(!live)return
@@ -1300,16 +1369,17 @@ $('#result').onclick=async()=>{
  if(j.phase==='failed')return review('修订暂停',[j.message],null)
  if(j.phase!=='ready')return msg(j.message)
  if(j.rev!==rev||dirty)return msg('中文稿已修改，请重新提交')
- if(mode!=='cn'||document.body.classList.contains('englishWriting'))await change('cn',true)
+ if(mode==='en'||document.body.classList.contains('englishWriting'))await change('cn',true)
  loadReview(j);goMark(1,true)
 }
-async function submitDraft(){
+async function submitDraft(skipQueue=false){
  if(active)await finish()
  if(saving||active||composing||blocked)return msg('请等待本次中文保存完成')
  if(dirty&&!await save(false))return
  try{
  if(!bound)return connectCodex()
  if(picking)return msg('请等待审核选择同步完成')
+ if(skipQueue!==true&&await window.openQueued?.())return
  if(get()===baseline)return status('中英文已同步，没有待提交的中文改动')
  const replace=pendingJob?.rev===rev&&pendingJob.phase==='ready'?{id:pendingJob.id,rev,pickRev:pendingJob.pickRev||0}:null
  if(replace&&!await confirmAction('重新提交会替换未采用的候选建议。待改中文仍会保留，是否继续？'))return
@@ -1743,7 +1813,7 @@ $('#offerInline').onclick=async()=>{
  try{
  const j=await call({bridge:listOffers.value,rev,inline:true})
  offerBox.close();displayJob(j)
- if(mode!=='cn'||document.body.classList.contains('englishWriting'))await change('cn',true)
+ if(mode==='en'||document.body.classList.contains('englishWriting'))await change('cn',true)
  goMark(1,true)
  }catch(e){offerText.textContent=e.message}
  finally{$('#offerInline').disabled=false}

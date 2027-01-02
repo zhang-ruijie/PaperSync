@@ -145,6 +145,14 @@ The host conversation takes priority. If the global panel supplies no conversati
 
 ## Connect Codex
 
+### Review and writing controls
+
+- Use the numbered markers in adaptive editing or the highlights in the compiled preview. Switching views preserves review decisions.
+- Notes and Q&A have separate controls. Read status is independent of resolution. Resolve or reopen an entire conversation without deleting its history.
+- Choose **修改 → 加入待修改** to collect selections. Open **待修改** or the main submission button to send several requests in one language together. Direct Chinese edits can be submitted separately.
+- To edit math or delete a sentence containing inline notation, choose the corresponding permission under **修改范围**. References, labels and arbitrary TeX commands remain protected.
+- Select text in a Chinese figure caption to request top, bottom, nearby, float-page or automatic placement. This changes the float specifier only. The document class and available space determine placement. Bottom placement is unavailable for double-column figures.
+
 Local typing, previews and version history work without Codex. For AI requests, open this folder in the intended session and ask Codex to run `node cli.mjs library` or `node cli.mjs demo`. Use the URL returned in that session. The service reads `CODEX_THREAD_ID` and uses [codex queue](https://developers.openai.com/codex/cli/reference/#codex-queue). A working queue and a session that can use independent agents are required for the full review flow. Regular terminal launches provide local editing when no session is bound. Codex can check titles and IDs with `list_papers`. When the library contains multiple papers, `read_paper` requires an explicit `projectId`.
 
 Set `PAPERSYNC_PYTHON`, `PAPERSYNC_XELATEX`, `PAPERSYNC_PDFLATEX`, `PAPERSYNC_GIT`, `PAPERSYNC_TAR` or `PAPERSYNC_CODEX` to an executable path if needed. On Windows point to native executables, including `codex.exe` when required. Do not include flags or shell wrappers.
